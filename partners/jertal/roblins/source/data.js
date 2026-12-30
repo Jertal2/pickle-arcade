@@ -281,8 +281,15 @@
 
     // Sealed doors carved with runes. Mortimer translates them through the Jawbone.
     // Monsters. Each has one rule, a tell before it\'s dangerous, and a counter.
+    // Heavy blows. Every one is wound up first (each monster's swing block): windup seconds of warning, a lunge
+    // of so many meters, then recover seconds before it can do anything else. Walking straight away from a
+    // fast monster's lunge isn't quite enough; sprinting or stepping aside is. Slow monsters can be walked away from.
+    // reach: how far past its hitRange a blow still lands. mercy: seconds after one before another can hurt.
+    blows: { reach: 0.25, mercy: 1.0,
+      heavy: ['mimic', 'ranger', 'arrow', 'knight', 'ghoul', 'giant', 'soldier', 'bard', 'mummy', 'pharaoh', 'jackal', 'myconid', 'onryo', 'gashadokuro', 'captain'] },
     monsters: {
       mimic: {
+        swing: { windup: 0.35, lunge: 0.4, recover: 0.8 },
         sight: { fov: 360, lit: 7, dark: 6, crouch: 0.7, search: 3 }, // no eyes to speak of; it senses you all round
         chance: 0.3, firstNightChance: 0.2, // share of chests that are mimics
         hp: 3, bite: 55, awakeBite: 40, biteCooldown: 1.6, hopSpeed: 1.7,
@@ -291,34 +298,40 @@
       ranger: {
         height: 1.75, wanderSpeed: 1.3, huntSpeed: 2.6, rushSpeed: 3.6,
         hearing: 1.0,            // multiplies every noise\'s radius
-        shootRange: 11, drawSeconds: 0.9, arrowDamage: 45, arrowHitRadius: 0.9, shootCooldown: 3.5,
-        stab: 40, stabRange: 0.9, stabCooldown: 1.5, sniffSeconds: 3.5
+        shootRange: 11, shootLoud: 0.5, // quieter than this (creeping about) and he only comes to look
+        drawSeconds: 1.1, aimLock: 0.4, // his aim follows your noise, then holds for the last aimLock seconds
+        arrowDamage: 45, arrowHitRadius: 0.9, shootCooldown: 3.5,
+        stab: 40, stabRange: 0.9, hitCooldown: 1.5, noseRange: 1.0, noseSeconds: 2.2, noseEvery: 12, earError: 1.1, swing: { windup: 0.35, lunge: 0.6, recover: 0.8 }, sniffSeconds: 3.5
       },
       // Ghoul: a lean grey thing that lopes on all fours. It hunts by sight and runs faster than a
       // goblin walks, slower than one sprints: see it first, then run (and break its line of sight).
       // Terracotta Soldier: one of the clay army, and not a statue at all. It only moves while no goblin
       // is looking at it (facing it, in line of sight, within your light, or within arm's reach in the
       // dark). It knows where you are within senseRange. You hear the clay grind when it moves.
-      soldier: { height: 1.9, speed: 3.4, hit: 55, hitRange: 1.05, hitCooldown: 1.4, senseRange: 20,
+      soldier: { height: 1.9, speed: 3.2, thaw: 0.7, hit: 55, hitRange: 1.05, hitCooldown: 1.4, senseRange: 20, pack: 3, // at most this many come for one goblin at once
+        swing: { windup: 0.55, lunge: 1.5, recover: 1.5 },
         watch: { fov: 100, lit: 14, dark: 2.5 }, grindEvery: 0.35 },
-      ghoul: { sight: { fov: 140, lit: 16, dark: 9, crouch: 0.6, search: 5 }, height: 1.1, speed: 3.7, wanderSpeed: 1.3,
-        hit: 30, hitRange: 1.0, hitCooldown: 1.2, flashStun: 3, shriekEvery: [9, 16] },
+      ghoul: { sight: { fov: 125, lit: 14, dark: 8, crouch: 0.6, search: 5 }, height: 1.1, speed: 3.7, wanderSpeed: 1.3,
+        hit: 30, hitRange: 1.0, hitCooldown: 1.2, swing: { windup: 0.5, lunge: 1.4, recover: 1.5 }, flashStun: 3, clubStun: 1.5,
+        breath: 8, pant: 3, // runs flat out this many seconds, then stops to get its breath back
+        shriekEvery: [9, 16] },
       // The Giant: out on the open ground from 11 p.m., in every tomb. It sees far (it's tall), stomps so
       // the ground shakes, and if it reaches a goblin that isn't on the Gutbucket or inside, it picks it up.
       // It walks at a goblin's walk and hunts a little faster: only a sprint gets away.
-      giant: { sight: { fov: 220, lit: 40, dark: 22, crouch: 0.55, search: 6, outside: true }, fromHour: 23, speed: 1.6, huntSpeed: 3.8,
-        grabRange: 1.9, radius: 1.3, stepEvery: 0.85, stepLoud: 1.2 },
+      giant: { sight: { fov: 220, lit: 32, dark: 15, crouch: 0.55, search: 6, outside: true }, fromNight: 2, fromHour: 23, speed: 1.6, huntSpeed: 3.5,
+        grabRange: 1.9, swing: { windup: 0.9, lunge: 1.8, recover: 2.2 }, radius: 1.3, stepEvery: 0.85, stepLoud: 1.2 },
       knight: {
         sight: { fov: 300, lit: 34, dark: 18, crouch: 0.5, search: 4, outside: true }, // a rider looks all round
         fromHour: 27, patrolSpeed: 2.5, chargeSpeed: 6.5, accel: 3.5, turnRate: 1.5, chargeTurnRate: 1.1,
-        hit: 70, hitRange: 1.3, hitCooldown: 2, overshootSeconds: 1.4, radius: 0.8
+        hit: 70, hitRange: 1.3, hitCooldown: 2, overshootSeconds: 2.2, radius: 0.8
       },
       // Slow, but always knows where cursed loot is: the goblin carrying it, the spot it was dropped,
       // or the Gutbucket\'s gangway if it\'s aboard.
-      mummy: { sight: { fov: 110, lit: 8, dark: 4.5, crouch: 0.6, search: 6 }, height: 1.8, speed: 1.15, hit: 45, hitRange: 1.1, hitCooldown: 1.8, flashStun: 3,
+      mummy: { sight: { fov: 110, lit: 8, dark: 4.5, crouch: 0.6, search: 6 }, height: 1.8, speed: 1.15, hit: 45, hitRange: 1.1, hitCooldown: 1.8, swing: { windup: 0.7, lunge: 0.4, recover: 1.2 }, flashStun: 3,
         reaggro: 6 }, // parked at the gangway for loot aboard, it goes for any goblin this close
       // Wakes when the sarcophagus lid is lifted. Fast, tough, and wants its lid back.
-      pharaoh: { sight: { fov: 140, lit: 18, dark: 11, crouch: 0.6, search: 8 }, height: 1.9, speed: 3.0, riseSeconds: 2.5, hit: 70, hitRange: 1.2, hitCooldown: 1.5, flashStun: 1.5, reaggro: 8 },
+      pharaoh: { sight: { fov: 140, lit: 18, dark: 11, crouch: 0.6, search: 8 }, height: 1.9, speed: 3.0, lidSpeed: 2.25, // after a goblin that's carrying his lid
+        riseSeconds: 5, hit: 70, hitRange: 1.2, hitCooldown: 1.5, swing: { windup: 0.55, lunge: 1.2, recover: 1.5 }, flashStun: 1.5, reaggro: 8 },
       // Pours from cracked jars; chews anyone standing still; keeps out of lantern light.
       scarabs: { crackRange: 2.5, speed: 1.8, chewRange: 1.1, chewPerSecond: 12, stillSpeed: 0.6, lifeSeconds: 45,
         lightRadius: { lantern: 2.3, belt: 1.1, torch: 3.2 } },
@@ -335,23 +348,24 @@
       // follows anywhere, out of the wreck and up the beach. Only the Gutbucket stops him.
       // Chochin-obake: a paper lantern that's awake. It hangs still and watches; if it sees you,
       // it shrieks, and the Onryo comes to where you were. Keep out of its sight.
-      chochin: { sight: { fov: 110, lit: 12, dark: 5, crouch: 0.55, search: 0 }, turnSpeed: 0.35, shriekLoud: 1.0, cooldown: 6 },
+      chochin: { sight: { fov: 110, lit: 12, dark: 5, crouch: 0.55, search: 0 }, turnSpeed: 0.35, notice: 0.7, // stares this long before it screams
+        shriekLoud: 1.0, cooldown: 6 },
       // Onryo: the shrine's hunter. She hunts by sight, is quicker than a walking goblin but not a
       // sprinting one, and searches a long time where she lost you. Hide.
       onryo: { sight: { fov: 120, lit: 15, dark: 8, crouch: 0.55, search: 10 }, height: 1.7, speed: 3.0, wanderSpeed: 1.2,
-        touch: 50, touchRange: 1.0, touchCooldown: 1.8, flashStun: 3, wailEvery: [7, 12] },
+        touch: 50, touchRange: 1.0, hitCooldown: 1.8, swing: { windup: 0.65, lunge: 1.7, recover: 1.6 }, flashStun: 3, wailEvery: [7, 12] },
       // Gashadokuro: a skeleton the height of a house, out in the bamboo from 1 a.m. It hunts by
       // sound, rattling as it comes, and can't fit inside. Outside, stay quiet.
-      gashadokuro: { fromHour: 25, hearing: 1.3, speed: 2.2, huntSpeed: 3.2, hit: 90, hitRange: 2.4, hitCooldown: 2.5, rattleEvery: 0.9, radius: 1.4, searchSeconds: 6 },
+      gashadokuro: { fromHour: 25, hearing: 1.3, speed: 2.2, huntSpeed: 3.2, hit: 90, hitRange: 2.4, hitCooldown: 2.5, swing: { windup: 1.0, lunge: 2.0, recover: 2.0 }, rattleEvery: 0.9, radius: 1.4, searchSeconds: 6 },
       // The Myconid: a big walking mushroom. Hunts by sight (glowcaps light you up for it) and
       // puffs spore clouds ahead of it while it hunts. Flash-powder dazzles it.
-      myconid: { sight: { fov: 120, lit: 13, dark: 7, crouch: 0.55, search: 7 }, height: 2.0, speed: 1.9, hit: 55, hitRange: 1.2, hitCooldown: 1.7,
+      myconid: { sight: { fov: 120, lit: 13, dark: 7, crouch: 0.55, search: 7 }, height: 2.0, speed: 1.9, hit: 55, hitRange: 1.2, hitCooldown: 1.7, swing: { windup: 0.65, lunge: 0.5, recover: 1.1 },
         puffEvery: 5, flashStun: 3 },
       // Spore Phantoms: what you see after breathing spores. They look like real monsters, walk at
       // you and vanish when they get close. They never make a sound and never hurt anyone.
       phantoms: { every: [4, 9], life: 14, speed: 2.2, vanishRange: 1.6, max: 2, from: 6, near: 11,
         kinds: ['ranger', 'mummy', 'cube', 'myconid', 'captain'] },
-      captain: { sight: { fov: 150, lit: 16, dark: 9, crouch: 0.55, search: 12 }, height: 1.9, speed: 1.7, hit: 60, hitRange: 1.2, hitCooldown: 1.6,
+      captain: { sight: { fov: 150, lit: 16, dark: 9, crouch: 0.55, search: 12 }, height: 1.9, speed: 1.7, hit: 60, hitRange: 1.2, hitCooldown: 1.6, swing: { windup: 0.65, lunge: 0.7, recover: 1.0 },
         flashStun: 2.5, bellEvery: [9, 16] },
       // The Crab Gang: grabs loot left lying about and carries it off into the water.
       // Catch up with them and they drop it and scatter; they nip goblins standing in them.
@@ -359,14 +373,15 @@
       // midnight. It lurks in the dark; every so often it plucks a note (the tell), then speaks with the
       // voice of a fallen crewmate who let it borrow theirs (a setting), to draw someone close. Come within
       // strikeRange and it strikes, then slips away. The counter: lantern signals. A real crewmate can flash back.
-      bard: { speakEvery: [16, 28], luteLead: 1.3, strikeRange: 1.5, hit: 60, hitCooldown: 3, fleeSeconds: 6, speed: 2.8, wanderSpeed: 1.0, height: 1.8 },
+      bard: { speakEvery: [16, 28], luteLead: 1.3, strikeRange: 1.5, hit: 60, hitCooldown: 3, swing: { windup: 0.6, lunge: 1.2, recover: 0 }, fleeSeconds: 6, speed: 2.8, wanderSpeed: 1.0, height: 1.8 },
       // The Bone-Thief: a skeletal scavenger that goes for loot you've put down and drags it off toward the
       // water (the crabs' rule). Catch up and it drops it and flees. It never fights.
       thief: { speed: 2.8, carrySpeed: 2.2, senseRange: 18, grabRange: 0.6, scareRange: 2.2, scatterSeconds: 3, nip: 0, nipEvery: 1, hp: 2, height: 1.2 },
       // Drowned Hands: pale hands under the flood. They drift toward a goblin wading nearby and, if they
       // reach one, hold it fast and squeeze. They can't leave the water.
-      hands: { speed: 1.4, senseRange: 9, grabRange: 0.9, holdSeconds: 3, squeeze: 9, cooldown: 5, minDepth: 0.35, height: 0.3 },
-      crabs: { speed: 2.2, carrySpeed: 1.6, senseRange: 11, grabRange: 0.5, scareRange: 1.3, scatterSeconds: 4, nip: 4, nipEvery: 1.2, hp: 2 },
+      hands: { speed: 1.4, senseRange: 9, grabRange: 0.9, holdSeconds: 3, squeeze: 9, cooldown: 5, kick: 2, grace: 4, // kicking (moving) breaks the grip this much faster; then nothing grabs you for grace seconds
+        minDepth: 0.35, height: 0.3 },
+      crabs: { speed: 2.2, carrySpeed: 1.6, senseRange: 11, grabRange: 0.5, scareRange: 1.3, scatterSeconds: 4, nip: 3, nipEvery: 1.2, hp: 2 },
       bats: { wakeLit: 4.5, wakeDark: 2.0, hearing: 0.5, wakeLoud: 0.5, flySpeed: 6, shriekEvery: 0.35, shriekLoud: 0.9,
         passRange: 1.4, swirlSeconds: 2.2, restSeconds: 10 },
       flashRange: 9
@@ -388,9 +403,9 @@
     // maxAway, and only from awayFrom o'clock). Natives are listed in each tomb's natives table.
     // The Mimic hides among chests everywhere; the Knight rides outside every tomb after 3 a.m.
     wanderers: {
-      ranger: { home: ['barrow'], cost: 2.5, maxHome: 4, costAway: 3.5, maxAway: 1, awayFrom: 18 },
+      ranger: { home: ['barrow'], cost: 2.5, maxHome: 3, costAway: 3.5, maxAway: 1, awayFrom: 18 },
       cube:   { home: ['ossuary'], cost: 2.5, maxHome: 2, costAway: 3, maxAway: 1, awayFrom: 22 },
-      ghoul:  { home: ['barrow', 'ossuary', 'pharaoh'], cost: 2, maxHome: 3, costAway: 2.5, maxAway: 1, awayFrom: 20 },
+      ghoul:  { home: ['barrow', 'ossuary', 'pharaoh'], cost: 2.5, maxHome: 2, costAway: 3, maxAway: 1, awayFrom: 21 },
       bats:   { home: ['ossuary', 'mushroom'], roostsHome: [3, 4], roostsAway: [0, 1] } // roosts are placed with the tomb
     },
     // The danger budget: Rangers cost points; the budget grows through the night. Raised 30% with the tombs' size.
@@ -515,7 +530,9 @@
       mummyAtShip: ['There\'s a mummy at the gangway. It wants something you brought aboard.'],
       mimicBite: ['That chest had TEETH. Noted.', 'Throw something at chests first. I thought everyone knew that.'],
       mimicDead: ['You killed a chest. Mortimer is proud. Mortimer is also me.'],
-      ranger: ['Someone else is down there. Walk soft.'],
+      ranger: ['Someone else is down there. He\'s blind, but he\'s all ears. If he comes close, crouch and don\'t move a muscle.'],
+      windup: ['It\'s drawing back! MOVE! Sideways!', 'When it rears up like that, get out of the way!'],
+      ghoulPant: ['It\'s out of puff! Now! Get out of its sight!', 'Hear that wheezing? That\'s your chance. Go!'],
       uncharted: ['No charts for that one yet. Ask me again later.'],
       spotted: ['It\'s seen you! Get out of sight!', 'Spotted! Break line of sight. Get behind something!'],
       lost: ['It lost you. Stay down a moment longer.', 'It\'s given up. Probably. Stay low.'],
@@ -540,7 +557,7 @@
       paper: ['Paper walls. With your lantern lit, you\'re a shadow puppet to anything on the other side.'],
       chochin: ['That lantern just LOOKED at you! She heard it. Move, and hide!', 'Lantern\'s awake! It\'s calling her!'],
       onryo: ['A woman in white. Don\'t let her see you. Hide, and stay hidden.', 'She\'s searching. Stay down. Stay dark.'],
-      gashadokuro: ['Something enormous is rattling about in the bamboo. Quietly. Very quietly.', 'Bones. Big bones. Stay in, or stay silent.'],
+      gashadokuro: ['Something enormous is rattling about in the bamboo. It hunts by ear. If it\'s on top of you: crouch, and freeze.', 'Bones. Big bones. Stay in, or stay silent.'],
       caves: ['The Warren. Everything down there glows. That includes you, if you stand near it.', 'Mushrooms. Big ones. Don\'t breathe the dust. Or do, and tell me what you see.'],
       spored: ['You breathed it, didn\'t you. You\'ll see things for a bit. Some of them are real.', 'Spores! If it makes no sound, it isn\'t there. Probably.'],
       glowStep: ['Step on the glowing ones and the whole cave knows where you are.'],

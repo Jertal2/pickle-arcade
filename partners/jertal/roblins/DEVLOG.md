@@ -1,15 +1,17 @@
 # roblins — Dev Log
 
-**Status:** Published (onboarded 2026-10-02). Root `roblins.html` is GENERATED from `source/` (index.html + data.js + sim.js) by `patch.mjs` — never edit the root file.
+**Status:** Published (onboarded 2026-10-02). Monster fairness pass (2026-12-30) is built and passes tests, not yet shipped. Root `roblins.html` is GENERATED from `source/` (index.html + data.js + sim.js) by `patch.mjs` — never edit the root file.
 
 ## Now
 
 ## Next
+- [ ] Play the monster fairness pass by hand: wind-up feel and sound levels, crew co-op, whole Catacombs nights (none of these could be simulated)
 - [ ] Fold the bug fixes the patch carries into your own code (Notes → "Fixes carried by the patch"); each one's anchor then stops matching and its `rep()` gets deleted
 - [ ] Live-test crew co-op + the library room browser (app ↔ app, app ↔ website), incl. a PeerJS broker reconnect
 - [ ] Pick from the open review suggestions (Notes)
 
 ## Done
+- 2026-12-30 — monster fairness pass: every heavy hit has a wind-up, locked lunge and recovery (sound + pose); 1 s mercy between heavy blows; per-monster fixes (ghoul breath, soldier pack of 3, Ranger sniff, giant/Gashadokuro respect flash-powder, Hands kick-off, lantern stare, no spawns in view); new Mortimer lines
 - 2026-10-24 — lantern toggle is free: `D.lantern.relightCost` 0 (was 0.05 per relight, also hit on bat-snuff relights); only burning drains oil; F help text updated
 - 2026-10-03 — source of truth moved here from Nic's private `_dev/roblins/` (partner portal); `node partners/build.mjs jertal roblins` reproduces the shipped `roblins.html` byte-for-byte
 - 2026-10-03 — library room browser (LobbySDK discovery only): Crew page has a Public crew checkbox (default on; session only) and an Open crews list; a public, live, non-full host advertises its bare code under `roblins`
@@ -47,8 +49,19 @@ unticking voice (new `Voice.stop`); denied voice mic re-requested on every ring;
 host was on the title; a pending crew client could start a solo night that saved nothing. Plus the 2026-10-03 improvements block.
 Under `?net=local` a join says "Aboard" even with no host (BroadcastChannel can't tell).
 
-**Review suggestions (still open)** — EASY: Giant/Gashadokuro grab ignores flash-powder blindness (every other melee
-monster respects it — your call); clear `$('error')` on a successful pointer lock; positional `Sound.crackle` for warren
+**Monster blows.** All heavy melee goes through `strike()` in sim.js: `m.windT` counts down (event `windup`), the direction
+locks, `lunge()`, then it lands only within hit range + `D.blows.reach`, in front, with line of sight; a miss emits `swingMiss`.
+Timings are the `swing: {windup, lunge, recover}` blocks in data.js; `D.blows` holds the shared reach, the mercy window and which
+hits count as heavy. The Knight (momentum) and the mimic's opening bite do not use it. Give a new monster a `swing` block and
+call `strike()`; the pose comes from `poseBlow()` in index.html (`armUp` on the view if its arms are modelled reaching forward).
+Under about 0.5 s of wind-up a fast monster can't be sidestepped with 0.25 s reactions.
+`watching()`: a soldier touching your back must NOT count as watched, or it freezes there after a lunge.
+
+**Balancing without playing.** sim.js runs in Node, so whole nights can be simulated with a bot. Compare builds with the same
+bot and seeds; the numbers are relative, not real win rates. For still pictures use headless Edge with `requestAnimationFrame`
+stubbed out and `GOBDEV.start(camp)` (with `camp.where = 'tomb'`) + `GOBDEV.advance()`; with the loop running, tombs time out.
+
+**Review suggestions (still open)** — EASY: clear `$('error')` on a successful pointer lock; positional `Sound.crackle` for warren
 torches; sand/sandstone footstep sounds; cap Knight-spot retries; treasureSpot distance check from goblins.
 MEDIUM: auto-drop tools when lifting two-handed loot; `buy` with full hands → put it on deck; prune dead monsters from state.monsters.
 
