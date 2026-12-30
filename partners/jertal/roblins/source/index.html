@@ -4581,6 +4581,21 @@ dl.credits dd { margin: 0; }
       toneAt(o, t, 300, 520, 0.45, 0.25, 'sawtooth'); noiseAt(o, t, 0.4, 'bandpass', 900, 1, 0.25);
       if (mine) { thump(t, 62, 0.22, 0.8); thump(t + 0.28, 58, 0.26, 0.7); }
     }
+    // It's drawing back to strike: a sharp breath in that climbs and stops dead on the blow. Big things rumble; clay
+    // cracks. The goblin it's after hears it plainly, wherever it's looking.
+    function windup(x, z, secs, kind, mine) {
+      if (!ctx) return;
+      var t = ctx.currentTime, big = kind === 'giant' || kind === 'gashadokuro', o = at(x, z, big ? 45 : 24), i;
+      if (kind === 'soldier') { for (i = 0; i < 4; i++) { noiseAt(o, t + i * secs / 5, 0.05, 'bandpass', 1300 + i * 250, 3, 0.7); toneAt(o, t + i * secs / 5, 240, 120, 0.05, 0.3, 'square'); } }
+      else {
+        toneAt(o, t, big ? 55 : 130, big ? 120 : 380, secs, 0.4, 'sawtooth');
+        noiseAt(o, t, secs, 'bandpass', big ? 350 : 1100, 1.2, 0.45);
+      }
+      if (mine) thump(t, 70, 0.14, 0.7);
+    }
+    function swish(x, z) { if (!ctx) return; noiseAt(at(x, z, 18), ctx.currentTime, 0.16, 'bandpass', 900, 1, 0.5); }
+    // The Ghoul, out of breath: ragged panting.
+    function pant(x, z) { if (!ctx) return; var t = ctx.currentTime, o = at(x, z, 24); for (var i = 0; i < 6; i++) noiseAt(o, t + i * 0.45, 0.26, 'bandpass', i % 2 ? 700 : 1100, 1.4, 0.4); }
     // It gave up on you: a breath let out.
     function huff(x, z) { if (!ctx) return; var t = ctx.currentTime, o = at(x, z, 25); noiseAt(o, t, 0.7, 'lowpass', 700, 0.7, 0.3); toneAt(o, t, 140, 80, 0.6, 0.12, 'sawtooth'); }
     // The Bard's lute: a few plucked notes, falling away.
@@ -4838,7 +4853,7 @@ dl.credits dd { margin: 0; }
       setVolume: setVolume, suspend: suspend, shutdown: shutdown, context: function () { return ctx; }, voiceBus: function () { return master; }, pickup: pickup, thud: thud, creak: creak, stow: stow, nope: nope,
       bell: bell, whoosh: whoosh, touchdown: touchdown, grunt: grunt, belch: belch, coins: coins, crackle: crackle,
       gong: gong, fall: fall, grind: grind, grumble: grumble, bite: bite, claws: claws, snarl: snarl, chime: chime, swing: swing, flash: flashBang, glug: glug,
-      listen: listen, breath: breath, snap: snap, charge: charge, clack: clack, skitter: skitter, flutter: flutter, alarm: alarm, closing: closing, huff: huff, hiss: hiss, creakBow: creakBow, sniff: sniff, whizz: whizz, thunk: thunkAt,
+      listen: listen, breath: breath, snap: snap, charge: charge, clack: clack, skitter: skitter, flutter: flutter, alarm: alarm, closing: closing, windup: windup, swish: swish, pant: pant, huff: huff, hiss: hiss, creakBow: creakBow, sniff: sniff, whizz: whizz, thunk: thunkAt,
       monsterStep: monsterStep, lute: lute, stomp: stomp, screech: screech, scrape: scrape, hoof: hoof, clank: clank, snort: snort, horn: horn, clang: clang,
       enableMic: enableMic, micLevel: micLevel, disableMic: disableMic,
       rustle: rustle, groan: groan, wail: wail, click: click, growl: growl, sandPour: sandPour, plateClick: plateClick,
@@ -5139,7 +5154,7 @@ dl.credits dd { margin: 0; }
     var lidTarget, hop = 0;
     if (m.dead) { lidTarget = -1.9; cv.group.rotation.z += (1.3 - cv.group.rotation.z) * Math.min(1, dt * 4); }
     else if (m.state === 'awake') {
-      lidTarget = m.stunT > 0 ? -0.5 + Math.sin(t * 20) * 0.05 : -0.25 - Math.abs(Math.sin(t * 9)) * 0.75;
+      lidTarget = m.windT > 0 ? -1.7 : m.stunT > 0 ? -0.5 + Math.sin(t * 20) * 0.05 : -0.25 - Math.abs(Math.sin(t * 9)) * 0.75;
       if (m.moving) hop = Math.abs(Math.sin(t * 8)) * 0.18;
       cv.group.rotation.y = m.dir;
     } else lidTarget = -0.03 - (Math.sin(t * 1.1) + 1) * 0.025; // breathing
@@ -5243,6 +5258,27 @@ dl.credits dd { margin: 0; }
   }
 
   var monsterViews = {};
+  // The same tell on everything that hits hard: it rears back with its arms up (m.windT), then throws itself
+  // forward as the blow comes down. Laid over whatever pose its own animation just set.
+  function poseBlow(v, m, dt) {
+    var up = m.windT > 0;
+    v.rear = (v.rear || 0) + ((up ? 1 : 0) - (v.rear || 0)) * Math.min(1, dt * (up ? 12 : 22));
+    if (v.wasUp && !up) v.fall = 1; // here it comes
+    v.wasUp = up; v.fall = Math.max(0, (v.fall || 0) - dt * 2.5);
+    if (v.type === 'soldier') { // caught in the act, it stays leaning over you
+      v.group.rotation.order = 'YXZ';
+      v.group.rotation.x += ((m.lean ? 0.2 : 0) - v.group.rotation.x) * Math.min(1, dt * 20);
+      return;
+    }
+    if (!v.body || v.type === 'knight') return;
+    v.body.rotation.x = -0.22 * v.rear + 0.4 * v.fall * (1 - v.rear);
+    if (v.type === 'ghoul') { // up on its haunches, claws out, then the spring
+      v.body.rotation.x = -0.5 * v.rear + 0.35 * v.fall * (1 - v.rear);
+      v.limbs[0].rotation.x += (-1.7 - v.limbs[0].rotation.x) * v.rear; v.limbs[1].rotation.x += (-1.7 - v.limbs[1].rotation.x) * v.rear;
+      return;
+    }
+    (v.arms || (v.arm && m.state !== 'draw' ? [v.arm] : [])).forEach(function (a) { if (v.rear > 0.02) a.rotation.x += ((v.armUp || -2.6) - a.rotation.x) * v.rear; });
+  }
   function syncMonsters(st, dt) {
     var t = performance.now() / 1000;
     st.monsters.forEach(function (m) {
@@ -5312,6 +5348,7 @@ dl.credits dd { margin: 0; }
         animateKnight(v, m, t, dt);
         if (m.speed > 0.4) { v.stepT -= dt; if (v.stepT <= 0) { v.stepT = Math.max(0.12, 0.9 / m.speed); Sound.hoof(m.x, m.z, Math.min(1, m.speed / 6)); if (Math.random() < 0.25) Sound.clank(m.x, m.z); } }
       }
+      poseBlow(v, m, dt);
     });
     stepArrows(dt);
     syncPharaoh(st, dt);
@@ -5345,7 +5382,7 @@ dl.credits dd { margin: 0; }
       for (var st = 0; st < 3; st++) mpart(head, new THREE.CylinderGeometry(0.205, 0.21 + st * 0.02, 0.04, 8, 1, true), BLUE, 0, 0.1 - st * 0.08, -0.02);
       mpart(body, new THREE.TorusGeometry(0.2, 0.05, 4, 10), GOLD, 0, 1.58 * s, 0.02, Math.PI / 2);
     }
-    return { group: g, body: body, legs: legs, arms: arms, head: head, phase: 0, rise: royal ? 0 : 1 };
+    return { group: g, body: body, legs: legs, arms: arms, head: head, phase: 0, rise: royal ? 0 : 1, armUp: -1.15 };
   }
   function animateMummy(v, m, t, dt) {
     if (m.type === 'pharaoh') {
@@ -5777,7 +5814,7 @@ dl.credits dd { margin: 0; }
     v.limbs[0].rotation.x = sw; v.limbs[3].rotation.x = sw; v.limbs[1].rotation.x = -sw; v.limbs[2].rotation.x = -sw; // a gallop
     v.body.position.y = m.moving ? Math.abs(Math.cos(v.phase)) * 0.06 : 0;
     v.head.rotation.y = m.state === 'search' ? Math.sin(t * 3) * 0.6 : 0;
-    v.head.rotation.x = m.state === 'hunt' ? -0.3 : Math.sin(t * 0.7) * 0.1;
+    v.head.rotation.x = m.state === 'hunt' ? -0.3 : m.state === 'pant' ? 0.5 + Math.sin(t * 14) * 0.12 : Math.sin(t * 0.7) * 0.1; // head hung low, getting its breath back
   }
   // The Giant: five metres of hill giant, stooped under its own weight. A hide kilt with a fur trim, a
   // belt hung with skulls, arms like tree trunks, a tiny head with a heavy brow, tusks and a straggling
@@ -7015,6 +7052,15 @@ dl.credits dd { margin: 0; }
         continue;
       }
       if (e.type === 'alert') { Sound.alarm(e.x, e.z); continue; }
+      if (e.type === 'windup') { // it's about to hit: the sound is the cue to move
+        Sound.windup(e.x, e.z, e.seconds, e.kind, e.player === link.playerId);
+        if (e.player === link.playerId && !saidOnce.windup) { saidOnce.windup = true; say('windup', true); }
+        continue;
+      }
+      if (e.type === 'swingMiss') { Sound.swish(e.x, e.z); continue; }
+      if (e.type === 'ghoulPant') { Sound.pant(e.x, e.z); if (!saidOnce.ghoulPant && heardFrom(e.x, e.z) < 16) { saidOnce.ghoulPant = true; say('ghoulPant'); } continue; }
+      if (e.type === 'ghoulHit') { Sound.thunk(e.x, e.z); Sound.screech(e.x, e.z); continue; }
+      if (e.type === 'lanternStir') { Sound.rustle(e.x, e.z); continue; }
       if (e.type === 'closing') { Sound.closing(e.x, e.z, e.player === link.playerId); continue; }
       if (e.type === 'nibble' || e.type === 'chew') { Sound.skitter(e.x, e.z); continue; }
       if (e.type === 'swirl' || e.type === 'batsPass') { var bm2 = link.state.monsters[e.monster]; if (bm2) Sound.flutter(bm2.x, bm2.z); continue; }

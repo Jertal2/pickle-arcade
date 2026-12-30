@@ -1395,7 +1395,7 @@
       lanternOn: true, oil: 1, refilling: false, stride: 0, fallFrom: w.ship.deck,
       inside: false, onDeck: true, lowCeilingAhead: false, dead: false, deadTimer: 0,
       slots: [null, null, null, null], sel: 0, twoHanded: null, load: 0,
-      focus: null, helmHold: 0, aboard: false, engulfed: null, struggle: 0, digestHurt: 0, leftBehind: false, cause: null, deathLoot: null, buried: false, digT: 0, warp: 0, carrying: null, carriedBy: null, signalT: 0, shellTalk: false, sandHurt: 0, translating: -1, translateT: 0, grumbleT: 0, swingT: 0, voiceT: 0, breath: 1, drownHurt: 0, underwater: false, spored: 0, holdingBreath: false, phantomT: 2, look: '', heldBy: null, bardOk: false
+      focus: null, helmHold: 0, aboard: false, engulfed: null, struggle: 0, digestHurt: 0, leftBehind: false, cause: null, deathLoot: null, buried: false, digT: 0, warp: 0, carrying: null, carriedBy: null, signalT: 0, shellTalk: false, sandHurt: 0, translating: -1, translateT: 0, grumbleT: 0, swingT: 0, voiceT: 0, breath: 1, drownHurt: 0, underwater: false, spored: 0, holdingBreath: false, phantomT: 2, look: '', heldBy: null, kicking: false, mercyT: 0, gripT: 0, bardOk: false
     };
   }
 
@@ -1965,6 +1965,7 @@
     if (typeof inp.bardOk === 'boolean') pl.bardOk = inp.bardOk; // "Let the Bard borrow my voice" (it can change its mind after death, too)
     if (pl.dead) return; // lies where it fell until the night ends
     pl.yaw = inp.yaw; pl.pitch = inp.pitch;
+    pl.mercyT = Math.max(0, (pl.mercyT || 0) - dt); pl.gripT = Math.max(0, (pl.gripT || 0) - dt);
 
     if (state.phase === 'pit') { stepPitFall(state, w, pl); pl.focus = null; return; }
     // Riding the Gutbucket down at dusk or up at dawn: look around, nothing else.
@@ -1987,7 +1988,7 @@
     if (pl.heldBy !== null && pl.heldBy !== undefined) { // gripped by the Drowned Hands
       var hm = state.monsters[pl.heldBy];
       if (!hm || hm.dead || hm.holding !== pl.id) pl.heldBy = null;
-      else inp = Object.assign({}, inp, { fwd: 0, strafe: 0, jump: false, sprint: false });
+      else { pl.kicking = Math.abs(inp.fwd) + Math.abs(inp.strafe) > 0 || !!inp.jump; inp = Object.assign({}, inp, { fwd: 0, strafe: 0, jump: false, sprint: false }); }
     }
 
     // Buried in a sand trap: nothing to do but struggle (or dig).
@@ -2219,6 +2220,10 @@
   function hurt(state, w, pl, amount, cause, events) {
     // With the gangway up, nothing out there can reach you on deck (arrows still fly over).
     if (MON[cause] && cause !== 'ranger' && pl.onDeck && gangwayUp(state, w) && !monsterAboard(state, w)) { events.push({ type: 'gangwaySaved', player: pl.id, cause: cause, x: pl.x, z: pl.z }); return; }
+    if (D.blows.heavy.indexOf(cause) >= 0) { // two monsters can't flatten a goblin in the same breath
+      if (pl.mercyT > 0) { events.push({ type: 'glance', player: pl.id, cause: cause, x: pl.x, z: pl.z }); return; }
+      pl.mercyT = D.blows.mercy;
+    }
     pl.hp = Math.max(0, pl.hp - amount);
     events.push({ type: 'hurt', player: pl.id, amount: amount, cause: cause });
     if (pl.hp <= 0 && !pl.dead) die(state, w, pl, cause, events);
@@ -2546,9 +2551,47 @@
     return { x: m.lastSeen.x, z: m.lastSeen.z, what: 'lastSeen' };
   }
 
+  // ---- blows: every heavy hit is wound up first (the tell), then lands or misses, then costs the monster a moment
+  // to recover (the opening to get away). spec.swing: windup / lunge (meters it throws itself forward, in the
+  // direction it faced when it started, so stepping aside works) / recover, in seconds.
+  // Returns true while the monster is busy with a blow. land(goblin or null) says what happens at the end of it.
+  function strike(state, w, m, near, nd, range, spec, dt, events, land) {
+    var SW = spec.swing;
+    if (m.windT > 0) {
+      m.windT -= dt;
+      lunge(state, w, m, SW.lunge / SW.windup * dt, spec);
+      if (m.windT > 0) return true;
+      m.windT = 0; m.cd = spec.hitCooldown || SW.windup; m.recoverT = SW.recover;
+      var hit = nearestGoblin(state, m.x, m.z, function (p) {
+        var d = Math.hypot(p.x - m.x, p.z - m.z), off = Math.atan2(p.x - m.x, p.z - m.z) - m.dir;
+        if (d > range + D.blows.reach || Math.abs(p.y - m.y) > (spec.radius ? 3 : 1.5) || (spec.radius && (p.inside || p.onDeck))) return false;
+        return (d < 0.4 || Math.cos(off) > 0.5) && lineOfSight(w, m.x, m.z, p.x, p.z);
+      });
+      if (!hit) events.push({ type: 'swingMiss', monster: m.id, kind: m.type, x: m.x, z: m.z });
+      land(hit);
+      return true;
+    }
+    if (m.recoverT > 0) return true;
+    if (!near || nd >= range || m.cd > 0 || Math.abs(near.y - m.y) > (spec.radius ? 3 : 1.5) || !lineOfSight(w, m.x, m.z, near.x, near.z)) return false;
+    m.windT = SW.windup;
+    m.dir = Math.atan2(near.x - m.x, near.z - m.z);
+    events.push({ type: 'windup', monster: m.id, kind: m.type, player: near.id, seconds: SW.windup, x: m.x, z: m.z });
+    return true;
+  }
+  function lunge(state, w, m, len, spec) {
+    var near = nearestGoblin(state, m.x, m.z);
+    if (!len || (near && Math.hypot(near.x - m.x, near.z - m.z) < 0.55)) return;
+    var nx = m.x + Math.sin(m.dir) * len, nz = m.z + Math.cos(m.dir) * len, c = cellAt(w, nx, nz);
+    if (spec.radius) { if (!knightFree(w, nx, nz, spec.radius)) return; } // the big ones, out on the open ground
+    else if (c < 0 || monsterGrid(w).block[c] || !monsterCell(w, c, spec.height || 0.4, 'any') || Math.abs(w.floor[c] + w.sand[c] - m.y) > D.player.stepUp + 0.1 || !lineOfSight(w, m.x, m.z, nx, nz)) return;
+    m.x = nx; m.z = nz; m.moving = true;
+  }
+  // A goblin the monsters that hunt by sound can't find: crouched, and not moving a muscle.
+  function frozenStill(p) { return p.crouching && Math.hypot(p.vx, p.vz) < 0.3; }
+
   function addMonster(state, type, x, y, z, extra) {
     var m = { id: state.monsters.length, type: type, x: x, y: y, z: z, dir: 0, state: 'idle', stunT: 0, blindT: 0,
-      cd: 0, dead: false, moving: false, rng: makeRng(state.seedBase + ':' + type + ':' + state.monsters.length) };
+      cd: 0, windT: 0, recoverT: 0, dead: false, moving: false, rng: makeRng(state.seedBase + ':' + type + ':' + state.monsters.length) };
     for (var k in extra) m[k] = extra[k];
     state.monsters.push(m);
     return m;
@@ -2581,13 +2624,13 @@
     state.chests[m.chest].x = m.x; state.chests[m.chest].z = m.z; state.chests[m.chest].y = m.y;
     if (m.state !== 'awake' || m.stunT > 0 || m.blindT > 0) { m.moving = false; return; }
     var t = nearestGoblin(state, m.x, m.z), d = t ? Math.hypot(t.x - m.x, t.z - m.z) : Infinity;
-    if (d < 1.0 && Math.abs(t.y - m.y) < 1 && m.cd <= 0) {
-      m.cd = MM.biteCooldown; m.calm = 0;
-      events.push({ type: 'bite', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, t, MM.awakeBite, 'mimic', events);
-      return;
-    }
     m.moving = false;
+    if (strike(state, w, m, t, d, 1.0, MM, dt, events, function (hit) {
+      m.cd = MM.biteCooldown; m.calm = 0;
+      if (!hit) return;
+      events.push({ type: 'bite', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, MM.awakeBite, 'mimic', events);
+    })) return;
     var tr = trackBySight(state, w, m, MM.sight, dt, events);
     if (!tr) { // lost you: it settles back down to wait
       m.calm += dt;
@@ -2603,27 +2646,49 @@
   // ---- the Ranger: blind, hunts by sound
   function stepRanger(state, w, m, dt, events, noises) {
     var R = MON.ranger;
-    m.shootCd -= dt; m.stabCd -= dt; m.moving = false;
+    m.shootCd -= dt; m.moving = false;
     noises.forEach(function (e) {
       if (Math.hypot(e.x - m.x, e.z - m.z) <= e.radius * R.hearing) { m.heard = { x: e.x, z: e.z, loud: e.loud || 0.5 }; m.fresh = true; }
     });
     var t = nearestGoblin(state, m.x, m.z);
-    if (t && Math.hypot(t.x - m.x, t.z - m.z) < R.stabRange && Math.abs(t.y - m.y) < 1.5 && m.stabCd <= 0) {
-      m.stabCd = R.stabCooldown;
-      events.push({ type: 'stab', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, t, R.stab, 'ranger', events);
+    // He's blind: crouch dead still and he can't find you, even nose to nose. He'll stop and sniff at you, though.
+    var td = t ? Math.hypot(t.x - m.x, t.z - m.z) : Infinity, frozen = !!t && frozenStill(t);
+    m.noseT = Math.max(0, (m.noseT || 0) - dt);
+    if (frozen && td < R.noseRange && Math.abs(t.y - m.y) < 1.5 && m.state !== 'draw' && !(m.windT > 0)) {
+      if (td > 0.01 && td < 0.6) { // he feels his way round, not through
+        var px = m.x + (m.x - t.x) / td * (0.6 - td), pz = m.z + (m.z - t.z) / td * (0.6 - td), pc = cellAt(w, px, pz);
+        if (pc >= 0 && w.kind[pc] === INSIDE && lineOfSight(w, m.x, m.z, px, pz)) { m.x = px; m.z = pz; }
+      }
+      if (m.noseT <= 0) { // the sniff right in your face
+        m.noseT = R.noseEvery; m.state = 'sniff'; m.sniffT = R.noseSeconds; m.flow = null;
+        events.push({ type: 'sniff', monster: m.id, x: m.x, z: m.z });
+      }
     }
+    if (m.state !== 'draw' && strike(state, w, m, frozen ? null : t, td, R.stabRange, R, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'stab', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, R.stab, 'ranger', events);
+    })) return;
     if (m.fresh) {
       m.fresh = false;
       var hd = Math.hypot(m.heard.x - m.x, m.heard.z - m.z);
-      if (m.state === 'draw') m.aim = { x: m.heard.x, z: m.heard.z }; // follows the sound until it lets go
-      else if (m.shootCd <= 0 && hd < R.shootRange && hd > 1.5 && lineOfSight(w, m.x, m.z, m.heard.x, m.heard.z)) {
+      if (m.state === 'draw') { if (m.drawT > R.aimLock) m.aim = { x: m.heard.x, z: m.heard.z }; } // follows the sound, then holds: keep moving and it misses
+      else if (m.shootCd <= 0 && m.heard.loud >= R.shootLoud && hd < R.shootRange && hd > 1.5 && lineOfSight(w, m.x, m.z, m.heard.x, m.heard.z)) {
         m.state = 'draw'; m.drawT = R.drawSeconds; m.aim = { x: m.heard.x, z: m.heard.z };
         events.push({ type: 'creak', monster: m.id, x: m.x, z: m.z });
       } else {
         if (m.state !== 'hunt') events.push({ type: 'rangerHeard', monster: m.id, x: m.x, z: m.z });
-        m.state = 'hunt'; setGoal(w, m, m.heard.x, m.heard.z, R.height, 'inside');
+        m.state = 'hunt'; goNear(m.heard.x, m.heard.z);
       }
+    }
+    // Sound only tells him roughly where: he comes to somewhere within a step or so of it, and sniffs about.
+    // Hold still and he may pass right by you.
+    function goNear(x, z) {
+      for (var a = 0; a < 6; a++) {
+        var ang = m.rng() * 6.283, gx = x + Math.sin(ang) * R.earError, gz = z + Math.cos(ang) * R.earError, c = cellAt(w, gx, gz);
+        if (c >= 0 && w.kind[c] === INSIDE && !monsterGrid(w).block[c] && lineOfSight(w, x, z, gx, gz)) { setGoal(w, m, gx, gz, R.height, 'inside'); return; }
+      }
+      setGoal(w, m, x, z, R.height, 'inside');
     }
     if (m.state === 'draw') {
       m.dir = turnToward(m.dir, Math.atan2(m.aim.x - m.x, m.aim.z - m.z), 8 * dt);
@@ -2639,7 +2704,7 @@
         to: { x: m.aim.x, y: hit ? hit.y + 0.7 : ay + 0.25, z: m.aim.z } });
       if (hit) hurt(state, w, hit, R.arrowDamage, 'arrow', events);
       m.shootCd = R.shootCooldown;
-      m.state = 'hunt'; setGoal(w, m, m.aim.x, m.aim.z, R.height, 'inside');
+      m.state = 'hunt'; goNear(m.aim.x, m.aim.z);
       return;
     }
     if (m.state === 'hunt') {
@@ -2688,7 +2753,7 @@
     // He hunts by sight: out in the open, lit goblins from far off; rocks and trees hide you.
     var tr = trackBySight(state, w, m, K.sight, dt, events), target = tr && tr.player ? tr.player : null;
     var want = m.dir, spd = K.patrolSpeed;
-    if (m.overshoot > 0) { m.overshoot -= dt; spd = K.chargeSpeed; }
+    if (m.overshoot > 0) { m.overshoot -= dt; spd = K.chargeSpeed; if (m.overshoot <= 0) m.state = 'patrol'; } // so the next pass gets its own scream and gallop
     else if (tr && !target) { // rides to where he last saw you, and circles there
       m.state = 'search';
       if (tr.what === 'lastSeen') {
@@ -2760,12 +2825,11 @@
     if (m.groanT <= 0) { m.groanT = 6 + m.rng() * 6; events.push({ type: 'groan', monster: m.id, kind: m.type, x: m.x, z: m.z }); }
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < spec.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = spec.hitCooldown;
+    if (strike(state, w, m, near, nd, spec.hitRange, spec, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'mummyHit', monster: m.id, kind: m.type, x: m.x, z: m.z });
-      hurt(state, w, near, spec.hit, m.type, events);
-      return;
-    }
+      hurt(state, w, hit, spec.hit, m.type, events);
+    })) return;
     // cursed loot first (it always knows where that is), then any goblin it can see
     var tgt = curseTarget(state, w, m, lidOnly ? 'sarcophagus_lid' : null);
     m.curseBlockT = Math.max(0, (m.curseBlockT || 0) - dt);
@@ -2788,7 +2852,7 @@
     if (!tgt) tgt = trackBySight(state, w, m, spec.sight, dt, events);
     if (!tgt || tgt.what === 'search') return; // stands where it is, swaying
     setGoal(w, m, tgt.x, tgt.z, spec.height, 'any');
-    var there = walkToGoal(w, m, spec.speed, dt);
+    var there = walkToGoal(w, m, lidOnly && tgt.what === 'goblin' ? spec.lidSpeed : spec.speed, dt); // the Pharaoh matches a goblin staggering along under his lid
     if (there && tgt.what === 'lastSeen') m.searching = true;
     if (there && tgt.what !== 'ship' && tgt.what !== 'lastSeen' && Math.hypot(tgt.x - m.x, tgt.z - m.z) > 3) { m.curseBlockT = 5; m.cursing = false; } // can't get there (a sealed door): it waits, quietly, and tries again
     if (there && tgt.what === 'ship' && !m.atShip) { m.atShip = true; events.push({ type: 'mummyAtShip', monster: m.id }); }
@@ -2947,7 +3011,7 @@
     var DG = D.danger, night = state.campaign.night || 1;
     var budget = (DG.base + DG.perHour * (state.clock - D.night.startHour) + (state.clock >= 24 ? DG.midnight : 0)) *
       Math.min(DG.maxPerNight, 1 + DG.perNight * (night - 1)) * (om && om.danger || 1) *
-      (state.campaign.lessons && !(state.campaign.history || []).some(function (h) { return h.tomb; }) ? D.lessons.danger : 1); // the lesson night is gentler
+      (lessonNight(state) ? D.lessons.danger : 1); // the lesson night is gentler
     var table = spawnTable(w, state.clock);
     var count = {}, spent = 0;
     state.monsters.forEach(function (m) { count[m.type] = (count[m.type] || 0) + 1; });
@@ -2970,11 +3034,12 @@
       else if (e.type === 'thief') addMonster(state, 'thief', spot.x, spot.y, spot.z, { state: 'wander', carry: null, scatterT: 0, nipT: 0, hp: MON.thief.hp, pauseT: 0, dir: 0 });
       else if (e.type === 'soldier') addMonster(state, 'soldier', spot.x, spot.y, spot.z, { state: 'still', grindT: 0, dir: Math.floor(state.rng() * 4) * Math.PI / 2 });
       else if (e.type === 'ghoul') addMonster(state, 'ghoul', spot.x, spot.y, spot.z, { state: 'wander', pauseT: 0, shriekT: 4, dir: state.rng() * 6.28 });
-      else addMonster(state, 'ranger', spot.x, spot.y, spot.z, { state: 'wander', shootCd: 2, stabCd: 0, pauseT: 0, dir: state.rng() * 6.28 });
+      else addMonster(state, 'ranger', spot.x, spot.y, spot.z, { state: 'wander', shootCd: 2, pauseT: 0, dir: state.rng() * 6.28 });
       events.push({ type: 'spawn', kind: e.type, first: !count[e.type] });
       break; // one a second
     }
-    if (state.clock >= MON.giant.fromHour && !state.giantOut && !w.tomb.noOpenGround) {
+    // (not on the first night, and not where the Gashadokuro already has the open ground)
+    if (state.clock >= MON.giant.fromHour && !state.giantOut && !w.tomb.noOpenGround && (state.campaign.night || 1) >= MON.giant.fromNight && !lessonNight(state) && !(w.tomb.natives || []).some(function (n) { return n.type === 'gashadokuro'; })) {
       var gs = null;
       for (var ga = 0; ga < 20 && !gs; ga++) {
         var gk = knightSpot(state, w, state.rng, 20);
@@ -2999,6 +3064,11 @@
       }
     }
   }
+  // Too near a goblin, or somewhere it could watch the monster appear out of nothing.
+  function inView(state, w, x, z, near) {
+    return goblins(state).some(function (p) { var d = Math.hypot(p.x - x, p.z - z); return d < near || (d < 30 && lineOfSight(w, p.x, p.z, x, z)); });
+  }
+  function lessonNight(state) { return !!state.campaign.lessons && !(state.campaign.history || []).some(function (h) { return h.tomb; }); }
   function mummySpot(state, w, height) {
     var g = monsterGrid(w);
     for (var a = 0; a < 80; a++) {
@@ -3006,7 +3076,7 @@
       if (rm.type === 'entrance' || rm.type === 'treasure' || rm.type === 'chasm' || rm.id === w.tunnelRoom) continue;
       var x = (rm.x + 0.5 + state.rng() * (rm.w - 1)) * w.cs, z = (rm.y + 0.5 + state.rng() * (rm.h - 1)) * w.cs, c = cellAt(w, x, z);
       if (g.block[c] || !monsterCell(w, c, height, 'inside')) continue;
-      if (goblins(state).some(function (p) { return Math.hypot(p.x - x, p.z - z) < 12; })) continue;
+      if (inView(state, w, x, z, 12)) continue;
       return { x: x, y: w.floor[c], z: z };
     }
     return null;
@@ -3018,7 +3088,7 @@
       if (rm.type === 'entrance' || rm.type === 'chasm' || rm.id === w.tunnelRoom || rm.dist < maxD * 0.35) continue;
       var x = (rm.x + 0.5 + state.rng() * (rm.w - 1)) * w.cs, z = (rm.y + 0.5 + state.rng() * (rm.h - 1)) * w.cs, c = cellAt(w, x, z);
       if (g.block[c] || !monsterCell(w, c, R.height, 'inside')) continue;
-      if (goblins(state).some(function (p) { return Math.hypot(p.x - x, p.z - z) < 16; })) continue;
+      if (inView(state, w, x, z, 16)) continue;
       return { x: x, y: w.floor[c], z: z };
     }
     return null;
@@ -3089,7 +3159,9 @@
     }
     function stepMonster(m) {
       m.stunT = Math.max(0, m.stunT - dt); m.blindT = Math.max(0, m.blindT - dt); m.cd = Math.max(0, m.cd - dt);
-      if (shunShip(m)) { walkAway(m); return; }
+      if (!(m.windT > 0)) m.recoverT = Math.max(0, (m.recoverT || 0) - dt);
+      if (m.blindT > 0 || m.stunT > 0) m.windT = 0; // dazzled or knocked silly: the blow never comes
+      if (shunShip(m)) { m.windT = 0; walkAway(m); return; }
       if (m.type === 'mimic') stepMimic(state, w, m, dt, events);
       else if (m.type === 'ranger') stepRanger(state, w, m, dt, events, noises);
       else if (m.type === 'knight') stepKnight(state, w, m, dt, events);
@@ -3127,8 +3199,12 @@
     m.turning = turn;
     var seen = null;
     goblins(state).forEach(function (p) { if (!seen && canSee(state, w, m, p, CH.sight)) seen = p; });
-    if (!seen || m.cd > 0) { m.state = seen ? 'glare' : 'watch'; return; }
-    m.state = 'glare'; m.cd = CH.cooldown;
+    if (!seen || m.cd > 0) { m.state = seen ? 'glare' : 'watch'; m.noticeT = 0; return; }
+    m.state = 'glare'; // it stares first: that's your moment to duck out of sight
+    if (!(m.noticeT > 0)) events.push({ type: 'lanternStir', monster: m.id, player: seen.id, x: m.x, z: m.z });
+    m.noticeT = (m.noticeT || 0) + dt;
+    if (m.noticeT < CH.notice) return;
+    m.noticeT = 0; m.cd = CH.cooldown;
     m.dir = Math.atan2(seen.x - m.x, seen.z - m.z);
     events.push({ type: 'lanternShriek', loud: CH.shriekLoud, radius: CH.shriekLoud * D.noise.baseRadius * 1.4, x: m.x, z: m.z, player: seen.id });
     events.push({ type: 'spotted', monster: m.id, kind: 'chochin', player: seen.id, x: m.x, z: m.z });
@@ -3156,7 +3232,7 @@
   function watching(state, w, p, m) {
     var SW = MON.soldier.watch, dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz);
     if (p.dead || Math.abs(m.y - p.y) > 3 || d > (lit(state, p, w) ? SW.lit : SW.dark)) return false;
-    if (d > 0.6) {
+    if (d > 0.05) { // right behind you isn't being looked at, however close
       var fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
       if ((dx * fx + dz * fz) / d < Math.cos(SW.fov * Math.PI / 360)) return false;
     }
@@ -3168,23 +3244,27 @@
     var SO = MON.soldier;
     m.moving = false;
     m.watched = m.blindT > 0 || state.phase !== 'night' || goblins(state).some(function (p) { return watching(state, w, p, m); });
-    if (m.watched) { if (m.state === 'hunt') m.state = 'frozen'; return; }
+    if (m.watched) { m.windT = 0; m.thawT = SO.thaw; if (m.state === 'hunt') m.state = 'frozen'; return; } // caught with its arm up: it stays like that
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (!near || nd > SO.senseRange || Math.abs(near.y - m.y) > 4) { m.state = 'still'; return; }
-    if (nd < SO.hitRange && m.cd <= 0) {
-      m.cd = SO.hitCooldown;
-      m.dir = Math.atan2(near.x - m.x, near.z - m.z);
-      events.push({ type: 'soldierStrike', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, SO.hit, 'soldier', events);
-      return;
-    }
+    if (!near || nd > SO.senseRange || Math.abs(near.y - m.y) > 4) { m.state = 'still'; m.windT = 0; m.lean = false; return; }
+    if (m.thawT > 0) { m.thawT -= dt; return; } // a beat after you look away before it dares: quick glances hold it back
+    // Only so many of the army come for one goblin at a time: you can't watch every way at once.
+    var ahead = state.monsters.filter(function (o) { return o !== m && o.type === 'soldier' && !o.dead && Math.hypot(near.x - o.x, near.z - o.z) < nd; }).length;
+    if (ahead >= SO.pack && !(m.windT > 0)) { m.state = 'still'; return; }
     m.state = 'hunt';
+    if (strike(state, w, m, near, nd, SO.hitRange, SO, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'soldierStrike', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, SO.hit, 'soldier', events);
+    })) { m.lean = m.windT > 0; return; }
+    m.lean = false;
     setGoal(w, m, near.x, near.z, SO.height, 'any');
     walkToGoal(w, m, SO.speed, dt);
     m.dir = Math.atan2(near.x - m.x, near.z - m.z); // always facing you when you turn round
     if (m.moving) { m.grindT -= dt; if (m.grindT <= 0) { m.grindT = SO.grindEvery; events.push({ type: 'soldierGrind', monster: m.id, x: m.x, z: m.z }); } }
   }
-  // The Ghoul: a sight hunter that runs. Faster than a walk, slower than a sprint.
+  // The Ghoul: a sight hunter that runs. Faster than a walk, slower than a sprint. It only has so much breath:
+  // after a long chase it stops to pant (you can hear it), and that's when to get out of sight.
   function stepGhoul(state, w, m, dt, events) {
     var GH = MON.ghoul;
     m.moving = false;
@@ -3192,13 +3272,17 @@
     if (m.shriekT <= 0) { m.shriekT = GH.shriekEvery[0] + m.rng() * (GH.shriekEvery[1] - GH.shriekEvery[0]); events.push({ type: 'ghoulShriek', monster: m.id, x: m.x, z: m.z }); }
     if (m.blindT > 0 || m.stunT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < GH.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = GH.hitCooldown;
+    if (strike(state, w, m, near, nd, GH.hitRange, GH, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'ghoulBite', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, GH.hit, 'ghoul', events);
-      return;
-    }
+      hurt(state, w, hit, GH.hit, 'ghoul', events);
+    })) return;
+    if (m.pantT > 0) { m.pantT -= dt; m.state = 'pant'; if (m.pantT <= 0) m.breath = GH.breath; return; }
     var tr = trackBySight(state, w, m, GH.sight, dt, events);
+    if (tr && tr.what !== 'search') {
+      m.breath = (m.breath === undefined ? GH.breath : m.breath) - dt;
+      if (m.breath <= 0) { m.pantT = GH.pant; events.push({ type: 'ghoulPant', monster: m.id, x: m.x, z: m.z }); return; }
+    } else m.breath = Math.min(GH.breath, (m.breath === undefined ? GH.breath : m.breath) + dt);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
       if (tr.what === 'search') return;
@@ -3219,13 +3303,13 @@
   function stepGiant(state, w, m, dt, events) {
     var G = MON.giant;
     m.moving = false;
-    if (m.cd <= 0) goblins(state).forEach(function (p) {
-      if (m.cd > 0 || p.inside || p.onDeck || Math.abs(p.y - m.y) > 3 || Math.hypot(p.x - m.x, p.z - m.z) > G.grabRange) return;
-      m.cd = 3;
-      events.push({ type: 'giantGrab', monster: m.id, player: p.id, x: m.x, z: m.z });
-      hurt(state, w, p, p.hp, 'giant', events);
-    });
     if (m.blindT > 0) return;
+    var near = nearestGoblin(state, m.x, m.z, function (p) { return !p.inside && !p.onDeck; });
+    if (strike(state, w, m, near, near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity, G.grabRange, G, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'giantGrab', monster: m.id, player: hit.id, x: m.x, z: m.z });
+      hurt(state, w, hit, hit.hp, 'giant', events);
+    })) return;
     var tr = trackBySight(state, w, m, G.sight, dt, events), tx, tz, speed = G.speed;
     if (tr && tr.what === 'search') { m.state = 'search'; m.dir += dt * 0.7; return; }
     if (tr) { m.state = 'hunt'; tx = tr.x; tz = tr.z; speed = G.huntSpeed; }
@@ -3249,12 +3333,11 @@
     if (m.wailT <= 0) { m.wailT = ON.wailEvery[0] + m.rng() * (ON.wailEvery[1] - ON.wailEvery[0]); events.push({ type: 'onryoWail', monster: m.id, x: m.x, z: m.z }); }
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < ON.touchRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = ON.touchCooldown;
+    if (strike(state, w, m, near, nd, ON.touchRange, ON, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'onryoTouch', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, ON.touch, 'onryo', events);
-      return;
-    }
+      hurt(state, w, hit, ON.touch, 'onryo', events);
+    })) return;
     var tr = trackBySight(state, w, m, ON.sight, dt, events);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
@@ -3288,13 +3371,14 @@
       if (c < 0 || w.kind[c] !== OUTSIDE) return; // it hears what's out in the open
       if (Math.hypot(e.x - m.x, e.z - m.z) <= e.radius * G.hearing) { m.heard = { x: e.x, z: e.z }; m.state = 'hunt'; m.searchT = 0; }
     });
-    goblins(state).forEach(function (p) {
-      if (p.inside || p.onDeck || m.cd > 0 || Math.hypot(p.x - m.x, p.z - m.z) > G.hitRange) return;
-      m.cd = G.hitCooldown;
-      events.push({ type: 'gashaHit', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, p, G.hit, 'gashadokuro', events);
-    });
     if (m.blindT > 0) return;
+    // It hunts by sound: crouch dead still and it'll step right over you.
+    var near = nearestGoblin(state, m.x, m.z, function (p) { return !p.inside && !p.onDeck && !frozenStill(p); });
+    if (strike(state, w, m, near, near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity, G.hitRange, G, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'gashaHit', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, G.hit, 'gashadokuro', events);
+    })) return;
     var tx, tz, speed = G.speed;
     if (m.state === 'hunt' && m.heard) {
       tx = m.heard.x; tz = m.heard.z; speed = G.huntSpeed;
@@ -3410,12 +3494,11 @@
     m.moving = false;
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < MY.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = MY.hitCooldown;
+    if (strike(state, w, m, near, nd, MY.hitRange, MY, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'myconidHit', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, MY.hit, 'myconid', events);
-      return;
-    }
+      hurt(state, w, hit, MY.hit, 'myconid', events);
+    })) return;
     var tr = trackBySight(state, w, m, MY.sight, dt, events);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
@@ -3485,12 +3568,11 @@
     if (m.bellT <= 0) { m.bellT = CP.bellEvery[0] + m.rng() * (CP.bellEvery[1] - CP.bellEvery[0]); events.push({ type: 'captainBell', monster: m.id, x: m.x, z: m.z }); }
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < CP.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = CP.hitCooldown;
+    if (strike(state, w, m, near, nd, CP.hitRange, CP, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'captainHit', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, CP.hit, 'captain', events);
-      return;
-    }
+      hurt(state, w, hit, CP.hit, 'captain', events);
+    })) return;
     var tr = trackBySight(state, w, m, CP.sight, dt, events);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
@@ -3528,17 +3610,17 @@
     m.moving = false;
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < BA.strikeRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0 && !(m.fleeT > 0)) {
-      m.cd = BA.hitCooldown; m.fleeT = BA.fleeSeconds;
-      m.dir = Math.atan2(near.x - m.x, near.z - m.z);
-      events.push({ type: 'bardStrike', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, BA.hit, 'bard', events);
+    if (!(m.fleeT > 0) && strike(state, w, m, near, nd, BA.strikeRange, BA, dt, events, function (hit) {
+      m.fleeT = BA.fleeSeconds;
+      if (hit) {
+        events.push({ type: 'bardStrike', monster: m.id, x: m.x, z: m.z });
+        hurt(state, w, hit, BA.hit, 'bard', events);
+      }
       // somewhere else to lurk, away from the goblin it hit
-      var away = w.rooms.filter(function (rm) { return Math.hypot((rm.cx + 0.5) * w.cs - near.x, (rm.cy + 0.5) * w.cs - near.z) > 14; });
+      var away = w.rooms.filter(function (rm) { return Math.hypot((rm.cx + 0.5) * w.cs - m.x, (rm.cy + 0.5) * w.cs - m.z) > 14; });
       var to = away.length ? away[Math.floor(m.rng() * away.length)] : w.rooms[0];
       setGoal(w, m, (to.cx + 0.5) * w.cs, (to.cy + 0.5) * w.cs, BA.height, 'inside');
-      return;
-    }
+    })) return;
     if (m.fleeT > 0) { m.fleeT -= dt; m.state = 'flee'; walkToGoal(w, m, BA.speed, dt); return; }
     // the performance: a note on the lute, then a borrowed voice
     m.speakT -= dt;
@@ -3583,9 +3665,9 @@
       var p = state.players[m.holding];
       if (!p || p.dead || p.heldBy !== m.id) m.holding = null;
       else {
-        m.holdT -= dt; m.squeezeT -= dt;
+        m.holdT -= dt * (p.kicking ? HA.kick : 1); m.squeezeT -= dt;
         if (m.squeezeT <= 0) { m.squeezeT = 0.5; hurt(state, w, p, HA.squeeze * 0.5, 'hands', events); }
-        if (m.holdT <= 0 || p.dead) { p.heldBy = null; m.holding = null; m.cd = HA.cooldown; events.push({ type: 'handsLetGo', monster: m.id, player: p.id, x: m.x, z: m.z }); }
+        if (m.holdT <= 0 || p.dead) { p.heldBy = null; p.gripT = HA.grace; m.holding = null; m.cd = HA.cooldown; events.push({ type: 'handsLetGo', monster: m.id, player: p.id, x: m.x, z: m.z }); }
         return;
       }
     }
@@ -3593,7 +3675,7 @@
     if (m.sunk || m.blindT > 0) return;
     var best = null, bd = HA.senseRange; // the nearest goblin wading close by
     goblins(state).forEach(function (p2) {
-      if (p2.onDeck || p2.y > w.tide - 0.15 || (p2.heldBy !== null && p2.heldBy !== undefined)) return;
+      if (p2.onDeck || p2.gripT > 0 || p2.y > w.tide - 0.15 || (p2.heldBy !== null && p2.heldBy !== undefined)) return;
       var d = Math.hypot(p2.x - m.x, p2.z - m.z);
       if (d < bd && Math.abs(p2.y - m.y) < 2) { bd = d; best = p2; }
     });
@@ -3998,7 +4080,11 @@
         events.push({ type: 'crabsHit', monster: m.id, x: m.x, z: m.z });
         if (m.hp <= 0) { m.dead = true; events.push({ type: 'crabsDead', monster: m.id, x: m.x, z: m.z }); }
       } else if (m.type === 'bats') return;
-      else events.push({ type: 'clang', monster: m.id, x: m.x, z: m.z });
+      else if (m.type === 'ghoul') { // flesh and bone, unlike the rest: a good whack knocks it back off its feet for a moment
+        if (m.stunT > 0) return; // no keeping it down
+        m.windT = 0; m.recoverT = MON.ghoul.clubStun; m.stunT = MON.ghoul.clubStun;
+        events.push({ type: 'ghoulHit', monster: m.id, x: m.x, z: m.z });
+      } else events.push({ type: 'clang', monster: m.id, x: m.x, z: m.z });
     });
   }
   function flashMonsters(state, w, x, z, seconds, events) {
@@ -4212,9 +4298,9 @@
   var SKIP_STATE = { rng: 1, lateNoises: 1, seedBase: 1, t: 1, spawnT: 1 }, SKIP_MON = { rng: 1, flow: 1, goalCell: 1, doorKey: 1,
     shootCd: 1, stabCd: 1, restT: 1, shriekT: 1, wailT: 1, groanT: 1, bellT: 1, puffT: 1, squelchT: 1, grindT: 1, speakT: 1, cd: 1, hitCd: 1,
     searchT: 1, shunT: 1, closeT: 1, nipT: 1, lifeT: 1, blindT: 1, curseBlockT: 1 };
-  var POS_KEYS = ['x', 'y', 'z', 'dir'], VEL_KEYS = ['vx', 'vy', 'vz'], MON_UP = ['pauseT', 'stunT', 'scatterT'];
+  var POS_KEYS = ['x', 'y', 'z', 'dir'], VEL_KEYS = ['vx', 'vy', 'vz'], MON_UP = ['pauseT', 'stunT', 'scatterT', 'windT', 'recoverT', 'thawT', 'breath', 'pantT', 'noseT', 'noticeT'];
   function roundTo(o, keys, k) { keys.forEach(function (f) { if (typeof o[f] === 'number') o[f] = Math.round(o[f] * k) / k; }); }
-  var PLAYER_PRIVATE = ['staminaDelay', 'stride', 'grumbleT', 'voiceT', 'phantomT', 'drownHurt', 'sandHurt', 'digestHurt'];
+  var PLAYER_PRIVATE = ['staminaDelay', 'stride', 'grumbleT', 'voiceT', 'phantomT', 'drownHurt', 'sandHurt', 'digestHurt', 'mercyT', 'gripT', 'kicking'];
   function packBits(a) { var out = '', run = 0, cur = 0; for (var i = 0; i < a.length; i++) { if (a[i] === cur) run++; else { out += run + ','; cur = a[i]; run = 1; } } return out + run; }
   function unpackBits(str, a) { var runs = str.split(','), i = 0, v = 0; runs.forEach(function (r) { var n = +r; for (var k = 0; k < n && i < a.length; k++) a[i++] = v; v = v ? 0 : 1; }); }
   function snapshot(state, w) {

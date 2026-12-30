@@ -730,8 +730,15 @@ dl.credits dd { margin: 0; }
 
     // Sealed doors carved with runes. Mortimer translates them through the Jawbone.
     // Monsters. Each has one rule, a tell before it\'s dangerous, and a counter.
+    // Heavy blows. Every one is wound up first (each monster's swing block): windup seconds of warning, a lunge
+    // of so many meters, then recover seconds before it can do anything else. Walking straight away from a
+    // fast monster's lunge isn't quite enough; sprinting or stepping aside is. Slow monsters can be walked away from.
+    // reach: how far past its hitRange a blow still lands. mercy: seconds after one before another can hurt.
+    blows: { reach: 0.25, mercy: 1.0,
+      heavy: ['mimic', 'ranger', 'arrow', 'knight', 'ghoul', 'giant', 'soldier', 'bard', 'mummy', 'pharaoh', 'jackal', 'myconid', 'onryo', 'gashadokuro', 'captain'] },
     monsters: {
       mimic: {
+        swing: { windup: 0.35, lunge: 0.4, recover: 0.8 },
         sight: { fov: 360, lit: 7, dark: 6, crouch: 0.7, search: 3 }, // no eyes to speak of; it senses you all round
         chance: 0.3, firstNightChance: 0.2, // share of chests that are mimics
         hp: 3, bite: 55, awakeBite: 40, biteCooldown: 1.6, hopSpeed: 1.7,
@@ -740,34 +747,40 @@ dl.credits dd { margin: 0; }
       ranger: {
         height: 1.75, wanderSpeed: 1.3, huntSpeed: 2.6, rushSpeed: 3.6,
         hearing: 1.0,            // multiplies every noise\'s radius
-        shootRange: 11, drawSeconds: 0.9, arrowDamage: 45, arrowHitRadius: 0.9, shootCooldown: 3.5,
-        stab: 40, stabRange: 0.9, stabCooldown: 1.5, sniffSeconds: 3.5
+        shootRange: 11, shootLoud: 0.5, // quieter than this (creeping about) and he only comes to look
+        drawSeconds: 1.1, aimLock: 0.4, // his aim follows your noise, then holds for the last aimLock seconds
+        arrowDamage: 45, arrowHitRadius: 0.9, shootCooldown: 3.5,
+        stab: 40, stabRange: 0.9, hitCooldown: 1.5, noseRange: 1.0, noseSeconds: 2.2, noseEvery: 12, earError: 1.1, swing: { windup: 0.35, lunge: 0.6, recover: 0.8 }, sniffSeconds: 3.5
       },
       // Ghoul: a lean grey thing that lopes on all fours. It hunts by sight and runs faster than a
       // goblin walks, slower than one sprints: see it first, then run (and break its line of sight).
       // Terracotta Soldier: one of the clay army, and not a statue at all. It only moves while no goblin
       // is looking at it (facing it, in line of sight, within your light, or within arm's reach in the
       // dark). It knows where you are within senseRange. You hear the clay grind when it moves.
-      soldier: { height: 1.9, speed: 3.4, hit: 55, hitRange: 1.05, hitCooldown: 1.4, senseRange: 20,
+      soldier: { height: 1.9, speed: 3.2, thaw: 0.7, hit: 55, hitRange: 1.05, hitCooldown: 1.4, senseRange: 20, pack: 3, // at most this many come for one goblin at once
+        swing: { windup: 0.55, lunge: 1.5, recover: 1.5 },
         watch: { fov: 100, lit: 14, dark: 2.5 }, grindEvery: 0.35 },
-      ghoul: { sight: { fov: 140, lit: 16, dark: 9, crouch: 0.6, search: 5 }, height: 1.1, speed: 3.7, wanderSpeed: 1.3,
-        hit: 30, hitRange: 1.0, hitCooldown: 1.2, flashStun: 3, shriekEvery: [9, 16] },
+      ghoul: { sight: { fov: 125, lit: 14, dark: 8, crouch: 0.6, search: 5 }, height: 1.1, speed: 3.7, wanderSpeed: 1.3,
+        hit: 30, hitRange: 1.0, hitCooldown: 1.2, swing: { windup: 0.5, lunge: 1.4, recover: 1.5 }, flashStun: 3, clubStun: 1.5,
+        breath: 8, pant: 3, // runs flat out this many seconds, then stops to get its breath back
+        shriekEvery: [9, 16] },
       // The Giant: out on the open ground from 11 p.m., in every tomb. It sees far (it's tall), stomps so
       // the ground shakes, and if it reaches a goblin that isn't on the Gutbucket or inside, it picks it up.
       // It walks at a goblin's walk and hunts a little faster: only a sprint gets away.
-      giant: { sight: { fov: 220, lit: 40, dark: 22, crouch: 0.55, search: 6, outside: true }, fromHour: 23, speed: 1.6, huntSpeed: 3.8,
-        grabRange: 1.9, radius: 1.3, stepEvery: 0.85, stepLoud: 1.2 },
+      giant: { sight: { fov: 220, lit: 32, dark: 15, crouch: 0.55, search: 6, outside: true }, fromNight: 2, fromHour: 23, speed: 1.6, huntSpeed: 3.5,
+        grabRange: 1.9, swing: { windup: 0.9, lunge: 1.8, recover: 2.2 }, radius: 1.3, stepEvery: 0.85, stepLoud: 1.2 },
       knight: {
         sight: { fov: 300, lit: 34, dark: 18, crouch: 0.5, search: 4, outside: true }, // a rider looks all round
         fromHour: 27, patrolSpeed: 2.5, chargeSpeed: 6.5, accel: 3.5, turnRate: 1.5, chargeTurnRate: 1.1,
-        hit: 70, hitRange: 1.3, hitCooldown: 2, overshootSeconds: 1.4, radius: 0.8
+        hit: 70, hitRange: 1.3, hitCooldown: 2, overshootSeconds: 2.2, radius: 0.8
       },
       // Slow, but always knows where cursed loot is: the goblin carrying it, the spot it was dropped,
       // or the Gutbucket\'s gangway if it\'s aboard.
-      mummy: { sight: { fov: 110, lit: 8, dark: 4.5, crouch: 0.6, search: 6 }, height: 1.8, speed: 1.15, hit: 45, hitRange: 1.1, hitCooldown: 1.8, flashStun: 3,
+      mummy: { sight: { fov: 110, lit: 8, dark: 4.5, crouch: 0.6, search: 6 }, height: 1.8, speed: 1.15, hit: 45, hitRange: 1.1, hitCooldown: 1.8, swing: { windup: 0.7, lunge: 0.4, recover: 1.2 }, flashStun: 3,
         reaggro: 6 }, // parked at the gangway for loot aboard, it goes for any goblin this close
       // Wakes when the sarcophagus lid is lifted. Fast, tough, and wants its lid back.
-      pharaoh: { sight: { fov: 140, lit: 18, dark: 11, crouch: 0.6, search: 8 }, height: 1.9, speed: 3.0, riseSeconds: 2.5, hit: 70, hitRange: 1.2, hitCooldown: 1.5, flashStun: 1.5, reaggro: 8 },
+      pharaoh: { sight: { fov: 140, lit: 18, dark: 11, crouch: 0.6, search: 8 }, height: 1.9, speed: 3.0, lidSpeed: 2.25, // after a goblin that's carrying his lid
+        riseSeconds: 5, hit: 70, hitRange: 1.2, hitCooldown: 1.5, swing: { windup: 0.55, lunge: 1.2, recover: 1.5 }, flashStun: 1.5, reaggro: 8 },
       // Pours from cracked jars; chews anyone standing still; keeps out of lantern light.
       scarabs: { crackRange: 2.5, speed: 1.8, chewRange: 1.1, chewPerSecond: 12, stillSpeed: 0.6, lifeSeconds: 45,
         lightRadius: { lantern: 2.3, belt: 1.1, torch: 3.2 } },
@@ -784,23 +797,24 @@ dl.credits dd { margin: 0; }
       // follows anywhere, out of the wreck and up the beach. Only the Gutbucket stops him.
       // Chochin-obake: a paper lantern that's awake. It hangs still and watches; if it sees you,
       // it shrieks, and the Onryo comes to where you were. Keep out of its sight.
-      chochin: { sight: { fov: 110, lit: 12, dark: 5, crouch: 0.55, search: 0 }, turnSpeed: 0.35, shriekLoud: 1.0, cooldown: 6 },
+      chochin: { sight: { fov: 110, lit: 12, dark: 5, crouch: 0.55, search: 0 }, turnSpeed: 0.35, notice: 0.7, // stares this long before it screams
+        shriekLoud: 1.0, cooldown: 6 },
       // Onryo: the shrine's hunter. She hunts by sight, is quicker than a walking goblin but not a
       // sprinting one, and searches a long time where she lost you. Hide.
       onryo: { sight: { fov: 120, lit: 15, dark: 8, crouch: 0.55, search: 10 }, height: 1.7, speed: 3.0, wanderSpeed: 1.2,
-        touch: 50, touchRange: 1.0, touchCooldown: 1.8, flashStun: 3, wailEvery: [7, 12] },
+        touch: 50, touchRange: 1.0, hitCooldown: 1.8, swing: { windup: 0.65, lunge: 1.7, recover: 1.6 }, flashStun: 3, wailEvery: [7, 12] },
       // Gashadokuro: a skeleton the height of a house, out in the bamboo from 1 a.m. It hunts by
       // sound, rattling as it comes, and can't fit inside. Outside, stay quiet.
-      gashadokuro: { fromHour: 25, hearing: 1.3, speed: 2.2, huntSpeed: 3.2, hit: 90, hitRange: 2.4, hitCooldown: 2.5, rattleEvery: 0.9, radius: 1.4, searchSeconds: 6 },
+      gashadokuro: { fromHour: 25, hearing: 1.3, speed: 2.2, huntSpeed: 3.2, hit: 90, hitRange: 2.4, hitCooldown: 2.5, swing: { windup: 1.0, lunge: 2.0, recover: 2.0 }, rattleEvery: 0.9, radius: 1.4, searchSeconds: 6 },
       // The Myconid: a big walking mushroom. Hunts by sight (glowcaps light you up for it) and
       // puffs spore clouds ahead of it while it hunts. Flash-powder dazzles it.
-      myconid: { sight: { fov: 120, lit: 13, dark: 7, crouch: 0.55, search: 7 }, height: 2.0, speed: 1.9, hit: 55, hitRange: 1.2, hitCooldown: 1.7,
+      myconid: { sight: { fov: 120, lit: 13, dark: 7, crouch: 0.55, search: 7 }, height: 2.0, speed: 1.9, hit: 55, hitRange: 1.2, hitCooldown: 1.7, swing: { windup: 0.65, lunge: 0.5, recover: 1.1 },
         puffEvery: 5, flashStun: 3 },
       // Spore Phantoms: what you see after breathing spores. They look like real monsters, walk at
       // you and vanish when they get close. They never make a sound and never hurt anyone.
       phantoms: { every: [4, 9], life: 14, speed: 2.2, vanishRange: 1.6, max: 2, from: 6, near: 11,
         kinds: ['ranger', 'mummy', 'cube', 'myconid', 'captain'] },
-      captain: { sight: { fov: 150, lit: 16, dark: 9, crouch: 0.55, search: 12 }, height: 1.9, speed: 1.7, hit: 60, hitRange: 1.2, hitCooldown: 1.6,
+      captain: { sight: { fov: 150, lit: 16, dark: 9, crouch: 0.55, search: 12 }, height: 1.9, speed: 1.7, hit: 60, hitRange: 1.2, hitCooldown: 1.6, swing: { windup: 0.65, lunge: 0.7, recover: 1.0 },
         flashStun: 2.5, bellEvery: [9, 16] },
       // The Crab Gang: grabs loot left lying about and carries it off into the water.
       // Catch up with them and they drop it and scatter; they nip goblins standing in them.
@@ -808,14 +822,15 @@ dl.credits dd { margin: 0; }
       // midnight. It lurks in the dark; every so often it plucks a note (the tell), then speaks with the
       // voice of a fallen crewmate who let it borrow theirs (a setting), to draw someone close. Come within
       // strikeRange and it strikes, then slips away. The counter: lantern signals. A real crewmate can flash back.
-      bard: { speakEvery: [16, 28], luteLead: 1.3, strikeRange: 1.5, hit: 60, hitCooldown: 3, fleeSeconds: 6, speed: 2.8, wanderSpeed: 1.0, height: 1.8 },
+      bard: { speakEvery: [16, 28], luteLead: 1.3, strikeRange: 1.5, hit: 60, hitCooldown: 3, swing: { windup: 0.6, lunge: 1.2, recover: 0 }, fleeSeconds: 6, speed: 2.8, wanderSpeed: 1.0, height: 1.8 },
       // The Bone-Thief: a skeletal scavenger that goes for loot you've put down and drags it off toward the
       // water (the crabs' rule). Catch up and it drops it and flees. It never fights.
       thief: { speed: 2.8, carrySpeed: 2.2, senseRange: 18, grabRange: 0.6, scareRange: 2.2, scatterSeconds: 3, nip: 0, nipEvery: 1, hp: 2, height: 1.2 },
       // Drowned Hands: pale hands under the flood. They drift toward a goblin wading nearby and, if they
       // reach one, hold it fast and squeeze. They can't leave the water.
-      hands: { speed: 1.4, senseRange: 9, grabRange: 0.9, holdSeconds: 3, squeeze: 9, cooldown: 5, minDepth: 0.35, height: 0.3 },
-      crabs: { speed: 2.2, carrySpeed: 1.6, senseRange: 11, grabRange: 0.5, scareRange: 1.3, scatterSeconds: 4, nip: 4, nipEvery: 1.2, hp: 2 },
+      hands: { speed: 1.4, senseRange: 9, grabRange: 0.9, holdSeconds: 3, squeeze: 9, cooldown: 5, kick: 2, grace: 4, // kicking (moving) breaks the grip this much faster; then nothing grabs you for grace seconds
+        minDepth: 0.35, height: 0.3 },
+      crabs: { speed: 2.2, carrySpeed: 1.6, senseRange: 11, grabRange: 0.5, scareRange: 1.3, scatterSeconds: 4, nip: 3, nipEvery: 1.2, hp: 2 },
       bats: { wakeLit: 4.5, wakeDark: 2.0, hearing: 0.5, wakeLoud: 0.5, flySpeed: 6, shriekEvery: 0.35, shriekLoud: 0.9,
         passRange: 1.4, swirlSeconds: 2.2, restSeconds: 10 },
       flashRange: 9
@@ -837,9 +852,9 @@ dl.credits dd { margin: 0; }
     // maxAway, and only from awayFrom o'clock). Natives are listed in each tomb's natives table.
     // The Mimic hides among chests everywhere; the Knight rides outside every tomb after 3 a.m.
     wanderers: {
-      ranger: { home: ['barrow'], cost: 2.5, maxHome: 4, costAway: 3.5, maxAway: 1, awayFrom: 18 },
+      ranger: { home: ['barrow'], cost: 2.5, maxHome: 3, costAway: 3.5, maxAway: 1, awayFrom: 18 },
       cube:   { home: ['ossuary'], cost: 2.5, maxHome: 2, costAway: 3, maxAway: 1, awayFrom: 22 },
-      ghoul:  { home: ['barrow', 'ossuary', 'pharaoh'], cost: 2, maxHome: 3, costAway: 2.5, maxAway: 1, awayFrom: 20 },
+      ghoul:  { home: ['barrow', 'ossuary', 'pharaoh'], cost: 2.5, maxHome: 2, costAway: 3, maxAway: 1, awayFrom: 21 },
       bats:   { home: ['ossuary', 'mushroom'], roostsHome: [3, 4], roostsAway: [0, 1] } // roosts are placed with the tomb
     },
     // The danger budget: Rangers cost points; the budget grows through the night. Raised 30% with the tombs' size.
@@ -964,7 +979,9 @@ dl.credits dd { margin: 0; }
       mummyAtShip: ['There\'s a mummy at the gangway. It wants something you brought aboard.'],
       mimicBite: ['That chest had TEETH. Noted.', 'Throw something at chests first. I thought everyone knew that.'],
       mimicDead: ['You killed a chest. Mortimer is proud. Mortimer is also me.'],
-      ranger: ['Someone else is down there. Walk soft.'],
+      ranger: ['Someone else is down there. He\'s blind, but he\'s all ears. If he comes close, crouch and don\'t move a muscle.'],
+      windup: ['It\'s drawing back! MOVE! Sideways!', 'When it rears up like that, get out of the way!'],
+      ghoulPant: ['It\'s out of puff! Now! Get out of its sight!', 'Hear that wheezing? That\'s your chance. Go!'],
       uncharted: ['No charts for that one yet. Ask me again later.'],
       spotted: ['It\'s seen you! Get out of sight!', 'Spotted! Break line of sight. Get behind something!'],
       lost: ['It lost you. Stay down a moment longer.', 'It\'s given up. Probably. Stay low.'],
@@ -989,7 +1006,7 @@ dl.credits dd { margin: 0; }
       paper: ['Paper walls. With your lantern lit, you\'re a shadow puppet to anything on the other side.'],
       chochin: ['That lantern just LOOKED at you! She heard it. Move, and hide!', 'Lantern\'s awake! It\'s calling her!'],
       onryo: ['A woman in white. Don\'t let her see you. Hide, and stay hidden.', 'She\'s searching. Stay down. Stay dark.'],
-      gashadokuro: ['Something enormous is rattling about in the bamboo. Quietly. Very quietly.', 'Bones. Big bones. Stay in, or stay silent.'],
+      gashadokuro: ['Something enormous is rattling about in the bamboo. It hunts by ear. If it\'s on top of you: crouch, and freeze.', 'Bones. Big bones. Stay in, or stay silent.'],
       caves: ['The Warren. Everything down there glows. That includes you, if you stand near it.', 'Mushrooms. Big ones. Don\'t breathe the dust. Or do, and tell me what you see.'],
       spored: ['You breathed it, didn\'t you. You\'ll see things for a bit. Some of them are real.', 'Spores! If it makes no sound, it isn\'t there. Probably.'],
       glowStep: ['Step on the glowing ones and the whole cave knows where you are.'],
@@ -2815,7 +2832,7 @@ dl.credits dd { margin: 0; }
       lanternOn: true, oil: 1, refilling: false, stride: 0, fallFrom: w.ship.deck,
       inside: false, onDeck: true, lowCeilingAhead: false, dead: false, deadTimer: 0,
       slots: [null, null, null, null], sel: 0, twoHanded: null, load: 0,
-      focus: null, helmHold: 0, aboard: false, engulfed: null, struggle: 0, digestHurt: 0, leftBehind: false, cause: null, deathLoot: null, buried: false, digT: 0, warp: 0, carrying: null, carriedBy: null, signalT: 0, shellTalk: false, sandHurt: 0, translating: -1, translateT: 0, grumbleT: 0, swingT: 0, voiceT: 0, breath: 1, drownHurt: 0, underwater: false, spored: 0, holdingBreath: false, phantomT: 2, look: '', heldBy: null, bardOk: false
+      focus: null, helmHold: 0, aboard: false, engulfed: null, struggle: 0, digestHurt: 0, leftBehind: false, cause: null, deathLoot: null, buried: false, digT: 0, warp: 0, carrying: null, carriedBy: null, signalT: 0, shellTalk: false, sandHurt: 0, translating: -1, translateT: 0, grumbleT: 0, swingT: 0, voiceT: 0, breath: 1, drownHurt: 0, underwater: false, spored: 0, holdingBreath: false, phantomT: 2, look: '', heldBy: null, kicking: false, mercyT: 0, gripT: 0, bardOk: false
     };
   }
 
@@ -3385,6 +3402,7 @@ dl.credits dd { margin: 0; }
     if (typeof inp.bardOk === 'boolean') pl.bardOk = inp.bardOk; // "Let the Bard borrow my voice" (it can change its mind after death, too)
     if (pl.dead) return; // lies where it fell until the night ends
     pl.yaw = inp.yaw; pl.pitch = inp.pitch;
+    pl.mercyT = Math.max(0, (pl.mercyT || 0) - dt); pl.gripT = Math.max(0, (pl.gripT || 0) - dt);
 
     if (state.phase === 'pit') { stepPitFall(state, w, pl); pl.focus = null; return; }
     // Riding the Gutbucket down at dusk or up at dawn: look around, nothing else.
@@ -3407,7 +3425,7 @@ dl.credits dd { margin: 0; }
     if (pl.heldBy !== null && pl.heldBy !== undefined) { // gripped by the Drowned Hands
       var hm = state.monsters[pl.heldBy];
       if (!hm || hm.dead || hm.holding !== pl.id) pl.heldBy = null;
-      else inp = Object.assign({}, inp, { fwd: 0, strafe: 0, jump: false, sprint: false });
+      else { pl.kicking = Math.abs(inp.fwd) + Math.abs(inp.strafe) > 0 || !!inp.jump; inp = Object.assign({}, inp, { fwd: 0, strafe: 0, jump: false, sprint: false }); }
     }
 
     // Buried in a sand trap: nothing to do but struggle (or dig).
@@ -3639,6 +3657,10 @@ dl.credits dd { margin: 0; }
   function hurt(state, w, pl, amount, cause, events) {
     // With the gangway up, nothing out there can reach you on deck (arrows still fly over).
     if (MON[cause] && cause !== 'ranger' && pl.onDeck && gangwayUp(state, w) && !monsterAboard(state, w)) { events.push({ type: 'gangwaySaved', player: pl.id, cause: cause, x: pl.x, z: pl.z }); return; }
+    if (D.blows.heavy.indexOf(cause) >= 0) { // two monsters can't flatten a goblin in the same breath
+      if (pl.mercyT > 0) { events.push({ type: 'glance', player: pl.id, cause: cause, x: pl.x, z: pl.z }); return; }
+      pl.mercyT = D.blows.mercy;
+    }
     pl.hp = Math.max(0, pl.hp - amount);
     events.push({ type: 'hurt', player: pl.id, amount: amount, cause: cause });
     if (pl.hp <= 0 && !pl.dead) die(state, w, pl, cause, events);
@@ -3966,9 +3988,47 @@ dl.credits dd { margin: 0; }
     return { x: m.lastSeen.x, z: m.lastSeen.z, what: 'lastSeen' };
   }
 
+  // ---- blows: every heavy hit is wound up first (the tell), then lands or misses, then costs the monster a moment
+  // to recover (the opening to get away). spec.swing: windup / lunge (meters it throws itself forward, in the
+  // direction it faced when it started, so stepping aside works) / recover, in seconds.
+  // Returns true while the monster is busy with a blow. land(goblin or null) says what happens at the end of it.
+  function strike(state, w, m, near, nd, range, spec, dt, events, land) {
+    var SW = spec.swing;
+    if (m.windT > 0) {
+      m.windT -= dt;
+      lunge(state, w, m, SW.lunge / SW.windup * dt, spec);
+      if (m.windT > 0) return true;
+      m.windT = 0; m.cd = spec.hitCooldown || SW.windup; m.recoverT = SW.recover;
+      var hit = nearestGoblin(state, m.x, m.z, function (p) {
+        var d = Math.hypot(p.x - m.x, p.z - m.z), off = Math.atan2(p.x - m.x, p.z - m.z) - m.dir;
+        if (d > range + D.blows.reach || Math.abs(p.y - m.y) > (spec.radius ? 3 : 1.5) || (spec.radius && (p.inside || p.onDeck))) return false;
+        return (d < 0.4 || Math.cos(off) > 0.5) && lineOfSight(w, m.x, m.z, p.x, p.z);
+      });
+      if (!hit) events.push({ type: 'swingMiss', monster: m.id, kind: m.type, x: m.x, z: m.z });
+      land(hit);
+      return true;
+    }
+    if (m.recoverT > 0) return true;
+    if (!near || nd >= range || m.cd > 0 || Math.abs(near.y - m.y) > (spec.radius ? 3 : 1.5) || !lineOfSight(w, m.x, m.z, near.x, near.z)) return false;
+    m.windT = SW.windup;
+    m.dir = Math.atan2(near.x - m.x, near.z - m.z);
+    events.push({ type: 'windup', monster: m.id, kind: m.type, player: near.id, seconds: SW.windup, x: m.x, z: m.z });
+    return true;
+  }
+  function lunge(state, w, m, len, spec) {
+    var near = nearestGoblin(state, m.x, m.z);
+    if (!len || (near && Math.hypot(near.x - m.x, near.z - m.z) < 0.55)) return;
+    var nx = m.x + Math.sin(m.dir) * len, nz = m.z + Math.cos(m.dir) * len, c = cellAt(w, nx, nz);
+    if (spec.radius) { if (!knightFree(w, nx, nz, spec.radius)) return; } // the big ones, out on the open ground
+    else if (c < 0 || monsterGrid(w).block[c] || !monsterCell(w, c, spec.height || 0.4, 'any') || Math.abs(w.floor[c] + w.sand[c] - m.y) > D.player.stepUp + 0.1 || !lineOfSight(w, m.x, m.z, nx, nz)) return;
+    m.x = nx; m.z = nz; m.moving = true;
+  }
+  // A goblin the monsters that hunt by sound can't find: crouched, and not moving a muscle.
+  function frozenStill(p) { return p.crouching && Math.hypot(p.vx, p.vz) < 0.3; }
+
   function addMonster(state, type, x, y, z, extra) {
     var m = { id: state.monsters.length, type: type, x: x, y: y, z: z, dir: 0, state: 'idle', stunT: 0, blindT: 0,
-      cd: 0, dead: false, moving: false, rng: makeRng(state.seedBase + ':' + type + ':' + state.monsters.length) };
+      cd: 0, windT: 0, recoverT: 0, dead: false, moving: false, rng: makeRng(state.seedBase + ':' + type + ':' + state.monsters.length) };
     for (var k in extra) m[k] = extra[k];
     state.monsters.push(m);
     return m;
@@ -4001,13 +4061,13 @@ dl.credits dd { margin: 0; }
     state.chests[m.chest].x = m.x; state.chests[m.chest].z = m.z; state.chests[m.chest].y = m.y;
     if (m.state !== 'awake' || m.stunT > 0 || m.blindT > 0) { m.moving = false; return; }
     var t = nearestGoblin(state, m.x, m.z), d = t ? Math.hypot(t.x - m.x, t.z - m.z) : Infinity;
-    if (d < 1.0 && Math.abs(t.y - m.y) < 1 && m.cd <= 0) {
-      m.cd = MM.biteCooldown; m.calm = 0;
-      events.push({ type: 'bite', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, t, MM.awakeBite, 'mimic', events);
-      return;
-    }
     m.moving = false;
+    if (strike(state, w, m, t, d, 1.0, MM, dt, events, function (hit) {
+      m.cd = MM.biteCooldown; m.calm = 0;
+      if (!hit) return;
+      events.push({ type: 'bite', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, MM.awakeBite, 'mimic', events);
+    })) return;
     var tr = trackBySight(state, w, m, MM.sight, dt, events);
     if (!tr) { // lost you: it settles back down to wait
       m.calm += dt;
@@ -4023,27 +4083,49 @@ dl.credits dd { margin: 0; }
   // ---- the Ranger: blind, hunts by sound
   function stepRanger(state, w, m, dt, events, noises) {
     var R = MON.ranger;
-    m.shootCd -= dt; m.stabCd -= dt; m.moving = false;
+    m.shootCd -= dt; m.moving = false;
     noises.forEach(function (e) {
       if (Math.hypot(e.x - m.x, e.z - m.z) <= e.radius * R.hearing) { m.heard = { x: e.x, z: e.z, loud: e.loud || 0.5 }; m.fresh = true; }
     });
     var t = nearestGoblin(state, m.x, m.z);
-    if (t && Math.hypot(t.x - m.x, t.z - m.z) < R.stabRange && Math.abs(t.y - m.y) < 1.5 && m.stabCd <= 0) {
-      m.stabCd = R.stabCooldown;
-      events.push({ type: 'stab', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, t, R.stab, 'ranger', events);
+    // He's blind: crouch dead still and he can't find you, even nose to nose. He'll stop and sniff at you, though.
+    var td = t ? Math.hypot(t.x - m.x, t.z - m.z) : Infinity, frozen = !!t && frozenStill(t);
+    m.noseT = Math.max(0, (m.noseT || 0) - dt);
+    if (frozen && td < R.noseRange && Math.abs(t.y - m.y) < 1.5 && m.state !== 'draw' && !(m.windT > 0)) {
+      if (td > 0.01 && td < 0.6) { // he feels his way round, not through
+        var px = m.x + (m.x - t.x) / td * (0.6 - td), pz = m.z + (m.z - t.z) / td * (0.6 - td), pc = cellAt(w, px, pz);
+        if (pc >= 0 && w.kind[pc] === INSIDE && lineOfSight(w, m.x, m.z, px, pz)) { m.x = px; m.z = pz; }
+      }
+      if (m.noseT <= 0) { // the sniff right in your face
+        m.noseT = R.noseEvery; m.state = 'sniff'; m.sniffT = R.noseSeconds; m.flow = null;
+        events.push({ type: 'sniff', monster: m.id, x: m.x, z: m.z });
+      }
     }
+    if (m.state !== 'draw' && strike(state, w, m, frozen ? null : t, td, R.stabRange, R, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'stab', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, R.stab, 'ranger', events);
+    })) return;
     if (m.fresh) {
       m.fresh = false;
       var hd = Math.hypot(m.heard.x - m.x, m.heard.z - m.z);
-      if (m.state === 'draw') m.aim = { x: m.heard.x, z: m.heard.z }; // follows the sound until it lets go
-      else if (m.shootCd <= 0 && hd < R.shootRange && hd > 1.5 && lineOfSight(w, m.x, m.z, m.heard.x, m.heard.z)) {
+      if (m.state === 'draw') { if (m.drawT > R.aimLock) m.aim = { x: m.heard.x, z: m.heard.z }; } // follows the sound, then holds: keep moving and it misses
+      else if (m.shootCd <= 0 && m.heard.loud >= R.shootLoud && hd < R.shootRange && hd > 1.5 && lineOfSight(w, m.x, m.z, m.heard.x, m.heard.z)) {
         m.state = 'draw'; m.drawT = R.drawSeconds; m.aim = { x: m.heard.x, z: m.heard.z };
         events.push({ type: 'creak', monster: m.id, x: m.x, z: m.z });
       } else {
         if (m.state !== 'hunt') events.push({ type: 'rangerHeard', monster: m.id, x: m.x, z: m.z });
-        m.state = 'hunt'; setGoal(w, m, m.heard.x, m.heard.z, R.height, 'inside');
+        m.state = 'hunt'; goNear(m.heard.x, m.heard.z);
       }
+    }
+    // Sound only tells him roughly where: he comes to somewhere within a step or so of it, and sniffs about.
+    // Hold still and he may pass right by you.
+    function goNear(x, z) {
+      for (var a = 0; a < 6; a++) {
+        var ang = m.rng() * 6.283, gx = x + Math.sin(ang) * R.earError, gz = z + Math.cos(ang) * R.earError, c = cellAt(w, gx, gz);
+        if (c >= 0 && w.kind[c] === INSIDE && !monsterGrid(w).block[c] && lineOfSight(w, x, z, gx, gz)) { setGoal(w, m, gx, gz, R.height, 'inside'); return; }
+      }
+      setGoal(w, m, x, z, R.height, 'inside');
     }
     if (m.state === 'draw') {
       m.dir = turnToward(m.dir, Math.atan2(m.aim.x - m.x, m.aim.z - m.z), 8 * dt);
@@ -4059,7 +4141,7 @@ dl.credits dd { margin: 0; }
         to: { x: m.aim.x, y: hit ? hit.y + 0.7 : ay + 0.25, z: m.aim.z } });
       if (hit) hurt(state, w, hit, R.arrowDamage, 'arrow', events);
       m.shootCd = R.shootCooldown;
-      m.state = 'hunt'; setGoal(w, m, m.aim.x, m.aim.z, R.height, 'inside');
+      m.state = 'hunt'; goNear(m.aim.x, m.aim.z);
       return;
     }
     if (m.state === 'hunt') {
@@ -4108,7 +4190,7 @@ dl.credits dd { margin: 0; }
     // He hunts by sight: out in the open, lit goblins from far off; rocks and trees hide you.
     var tr = trackBySight(state, w, m, K.sight, dt, events), target = tr && tr.player ? tr.player : null;
     var want = m.dir, spd = K.patrolSpeed;
-    if (m.overshoot > 0) { m.overshoot -= dt; spd = K.chargeSpeed; }
+    if (m.overshoot > 0) { m.overshoot -= dt; spd = K.chargeSpeed; if (m.overshoot <= 0) m.state = 'patrol'; } // so the next pass gets its own scream and gallop
     else if (tr && !target) { // rides to where he last saw you, and circles there
       m.state = 'search';
       if (tr.what === 'lastSeen') {
@@ -4180,12 +4262,11 @@ dl.credits dd { margin: 0; }
     if (m.groanT <= 0) { m.groanT = 6 + m.rng() * 6; events.push({ type: 'groan', monster: m.id, kind: m.type, x: m.x, z: m.z }); }
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < spec.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = spec.hitCooldown;
+    if (strike(state, w, m, near, nd, spec.hitRange, spec, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'mummyHit', monster: m.id, kind: m.type, x: m.x, z: m.z });
-      hurt(state, w, near, spec.hit, m.type, events);
-      return;
-    }
+      hurt(state, w, hit, spec.hit, m.type, events);
+    })) return;
     // cursed loot first (it always knows where that is), then any goblin it can see
     var tgt = curseTarget(state, w, m, lidOnly ? 'sarcophagus_lid' : null);
     m.curseBlockT = Math.max(0, (m.curseBlockT || 0) - dt);
@@ -4208,7 +4289,7 @@ dl.credits dd { margin: 0; }
     if (!tgt) tgt = trackBySight(state, w, m, spec.sight, dt, events);
     if (!tgt || tgt.what === 'search') return; // stands where it is, swaying
     setGoal(w, m, tgt.x, tgt.z, spec.height, 'any');
-    var there = walkToGoal(w, m, spec.speed, dt);
+    var there = walkToGoal(w, m, lidOnly && tgt.what === 'goblin' ? spec.lidSpeed : spec.speed, dt); // the Pharaoh matches a goblin staggering along under his lid
     if (there && tgt.what === 'lastSeen') m.searching = true;
     if (there && tgt.what !== 'ship' && tgt.what !== 'lastSeen' && Math.hypot(tgt.x - m.x, tgt.z - m.z) > 3) { m.curseBlockT = 5; m.cursing = false; } // can't get there (a sealed door): it waits, quietly, and tries again
     if (there && tgt.what === 'ship' && !m.atShip) { m.atShip = true; events.push({ type: 'mummyAtShip', monster: m.id }); }
@@ -4367,7 +4448,7 @@ dl.credits dd { margin: 0; }
     var DG = D.danger, night = state.campaign.night || 1;
     var budget = (DG.base + DG.perHour * (state.clock - D.night.startHour) + (state.clock >= 24 ? DG.midnight : 0)) *
       Math.min(DG.maxPerNight, 1 + DG.perNight * (night - 1)) * (om && om.danger || 1) *
-      (state.campaign.lessons && !(state.campaign.history || []).some(function (h) { return h.tomb; }) ? D.lessons.danger : 1); // the lesson night is gentler
+      (lessonNight(state) ? D.lessons.danger : 1); // the lesson night is gentler
     var table = spawnTable(w, state.clock);
     var count = {}, spent = 0;
     state.monsters.forEach(function (m) { count[m.type] = (count[m.type] || 0) + 1; });
@@ -4390,11 +4471,12 @@ dl.credits dd { margin: 0; }
       else if (e.type === 'thief') addMonster(state, 'thief', spot.x, spot.y, spot.z, { state: 'wander', carry: null, scatterT: 0, nipT: 0, hp: MON.thief.hp, pauseT: 0, dir: 0 });
       else if (e.type === 'soldier') addMonster(state, 'soldier', spot.x, spot.y, spot.z, { state: 'still', grindT: 0, dir: Math.floor(state.rng() * 4) * Math.PI / 2 });
       else if (e.type === 'ghoul') addMonster(state, 'ghoul', spot.x, spot.y, spot.z, { state: 'wander', pauseT: 0, shriekT: 4, dir: state.rng() * 6.28 });
-      else addMonster(state, 'ranger', spot.x, spot.y, spot.z, { state: 'wander', shootCd: 2, stabCd: 0, pauseT: 0, dir: state.rng() * 6.28 });
+      else addMonster(state, 'ranger', spot.x, spot.y, spot.z, { state: 'wander', shootCd: 2, pauseT: 0, dir: state.rng() * 6.28 });
       events.push({ type: 'spawn', kind: e.type, first: !count[e.type] });
       break; // one a second
     }
-    if (state.clock >= MON.giant.fromHour && !state.giantOut && !w.tomb.noOpenGround) {
+    // (not on the first night, and not where the Gashadokuro already has the open ground)
+    if (state.clock >= MON.giant.fromHour && !state.giantOut && !w.tomb.noOpenGround && (state.campaign.night || 1) >= MON.giant.fromNight && !lessonNight(state) && !(w.tomb.natives || []).some(function (n) { return n.type === 'gashadokuro'; })) {
       var gs = null;
       for (var ga = 0; ga < 20 && !gs; ga++) {
         var gk = knightSpot(state, w, state.rng, 20);
@@ -4419,6 +4501,11 @@ dl.credits dd { margin: 0; }
       }
     }
   }
+  // Too near a goblin, or somewhere it could watch the monster appear out of nothing.
+  function inView(state, w, x, z, near) {
+    return goblins(state).some(function (p) { var d = Math.hypot(p.x - x, p.z - z); return d < near || (d < 30 && lineOfSight(w, p.x, p.z, x, z)); });
+  }
+  function lessonNight(state) { return !!state.campaign.lessons && !(state.campaign.history || []).some(function (h) { return h.tomb; }); }
   function mummySpot(state, w, height) {
     var g = monsterGrid(w);
     for (var a = 0; a < 80; a++) {
@@ -4426,7 +4513,7 @@ dl.credits dd { margin: 0; }
       if (rm.type === 'entrance' || rm.type === 'treasure' || rm.type === 'chasm' || rm.id === w.tunnelRoom) continue;
       var x = (rm.x + 0.5 + state.rng() * (rm.w - 1)) * w.cs, z = (rm.y + 0.5 + state.rng() * (rm.h - 1)) * w.cs, c = cellAt(w, x, z);
       if (g.block[c] || !monsterCell(w, c, height, 'inside')) continue;
-      if (goblins(state).some(function (p) { return Math.hypot(p.x - x, p.z - z) < 12; })) continue;
+      if (inView(state, w, x, z, 12)) continue;
       return { x: x, y: w.floor[c], z: z };
     }
     return null;
@@ -4438,7 +4525,7 @@ dl.credits dd { margin: 0; }
       if (rm.type === 'entrance' || rm.type === 'chasm' || rm.id === w.tunnelRoom || rm.dist < maxD * 0.35) continue;
       var x = (rm.x + 0.5 + state.rng() * (rm.w - 1)) * w.cs, z = (rm.y + 0.5 + state.rng() * (rm.h - 1)) * w.cs, c = cellAt(w, x, z);
       if (g.block[c] || !monsterCell(w, c, R.height, 'inside')) continue;
-      if (goblins(state).some(function (p) { return Math.hypot(p.x - x, p.z - z) < 16; })) continue;
+      if (inView(state, w, x, z, 16)) continue;
       return { x: x, y: w.floor[c], z: z };
     }
     return null;
@@ -4509,7 +4596,9 @@ dl.credits dd { margin: 0; }
     }
     function stepMonster(m) {
       m.stunT = Math.max(0, m.stunT - dt); m.blindT = Math.max(0, m.blindT - dt); m.cd = Math.max(0, m.cd - dt);
-      if (shunShip(m)) { walkAway(m); return; }
+      if (!(m.windT > 0)) m.recoverT = Math.max(0, (m.recoverT || 0) - dt);
+      if (m.blindT > 0 || m.stunT > 0) m.windT = 0; // dazzled or knocked silly: the blow never comes
+      if (shunShip(m)) { m.windT = 0; walkAway(m); return; }
       if (m.type === 'mimic') stepMimic(state, w, m, dt, events);
       else if (m.type === 'ranger') stepRanger(state, w, m, dt, events, noises);
       else if (m.type === 'knight') stepKnight(state, w, m, dt, events);
@@ -4547,8 +4636,12 @@ dl.credits dd { margin: 0; }
     m.turning = turn;
     var seen = null;
     goblins(state).forEach(function (p) { if (!seen && canSee(state, w, m, p, CH.sight)) seen = p; });
-    if (!seen || m.cd > 0) { m.state = seen ? 'glare' : 'watch'; return; }
-    m.state = 'glare'; m.cd = CH.cooldown;
+    if (!seen || m.cd > 0) { m.state = seen ? 'glare' : 'watch'; m.noticeT = 0; return; }
+    m.state = 'glare'; // it stares first: that's your moment to duck out of sight
+    if (!(m.noticeT > 0)) events.push({ type: 'lanternStir', monster: m.id, player: seen.id, x: m.x, z: m.z });
+    m.noticeT = (m.noticeT || 0) + dt;
+    if (m.noticeT < CH.notice) return;
+    m.noticeT = 0; m.cd = CH.cooldown;
     m.dir = Math.atan2(seen.x - m.x, seen.z - m.z);
     events.push({ type: 'lanternShriek', loud: CH.shriekLoud, radius: CH.shriekLoud * D.noise.baseRadius * 1.4, x: m.x, z: m.z, player: seen.id });
     events.push({ type: 'spotted', monster: m.id, kind: 'chochin', player: seen.id, x: m.x, z: m.z });
@@ -4576,7 +4669,7 @@ dl.credits dd { margin: 0; }
   function watching(state, w, p, m) {
     var SW = MON.soldier.watch, dx = m.x - p.x, dz = m.z - p.z, d = Math.hypot(dx, dz);
     if (p.dead || Math.abs(m.y - p.y) > 3 || d > (lit(state, p, w) ? SW.lit : SW.dark)) return false;
-    if (d > 0.6) {
+    if (d > 0.05) { // right behind you isn't being looked at, however close
       var fx = -Math.sin(p.yaw), fz = -Math.cos(p.yaw);
       if ((dx * fx + dz * fz) / d < Math.cos(SW.fov * Math.PI / 360)) return false;
     }
@@ -4588,23 +4681,27 @@ dl.credits dd { margin: 0; }
     var SO = MON.soldier;
     m.moving = false;
     m.watched = m.blindT > 0 || state.phase !== 'night' || goblins(state).some(function (p) { return watching(state, w, p, m); });
-    if (m.watched) { if (m.state === 'hunt') m.state = 'frozen'; return; }
+    if (m.watched) { m.windT = 0; m.thawT = SO.thaw; if (m.state === 'hunt') m.state = 'frozen'; return; } // caught with its arm up: it stays like that
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (!near || nd > SO.senseRange || Math.abs(near.y - m.y) > 4) { m.state = 'still'; return; }
-    if (nd < SO.hitRange && m.cd <= 0) {
-      m.cd = SO.hitCooldown;
-      m.dir = Math.atan2(near.x - m.x, near.z - m.z);
-      events.push({ type: 'soldierStrike', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, SO.hit, 'soldier', events);
-      return;
-    }
+    if (!near || nd > SO.senseRange || Math.abs(near.y - m.y) > 4) { m.state = 'still'; m.windT = 0; m.lean = false; return; }
+    if (m.thawT > 0) { m.thawT -= dt; return; } // a beat after you look away before it dares: quick glances hold it back
+    // Only so many of the army come for one goblin at a time: you can't watch every way at once.
+    var ahead = state.monsters.filter(function (o) { return o !== m && o.type === 'soldier' && !o.dead && Math.hypot(near.x - o.x, near.z - o.z) < nd; }).length;
+    if (ahead >= SO.pack && !(m.windT > 0)) { m.state = 'still'; return; }
     m.state = 'hunt';
+    if (strike(state, w, m, near, nd, SO.hitRange, SO, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'soldierStrike', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, SO.hit, 'soldier', events);
+    })) { m.lean = m.windT > 0; return; }
+    m.lean = false;
     setGoal(w, m, near.x, near.z, SO.height, 'any');
     walkToGoal(w, m, SO.speed, dt);
     m.dir = Math.atan2(near.x - m.x, near.z - m.z); // always facing you when you turn round
     if (m.moving) { m.grindT -= dt; if (m.grindT <= 0) { m.grindT = SO.grindEvery; events.push({ type: 'soldierGrind', monster: m.id, x: m.x, z: m.z }); } }
   }
-  // The Ghoul: a sight hunter that runs. Faster than a walk, slower than a sprint.
+  // The Ghoul: a sight hunter that runs. Faster than a walk, slower than a sprint. It only has so much breath:
+  // after a long chase it stops to pant (you can hear it), and that's when to get out of sight.
   function stepGhoul(state, w, m, dt, events) {
     var GH = MON.ghoul;
     m.moving = false;
@@ -4612,13 +4709,17 @@ dl.credits dd { margin: 0; }
     if (m.shriekT <= 0) { m.shriekT = GH.shriekEvery[0] + m.rng() * (GH.shriekEvery[1] - GH.shriekEvery[0]); events.push({ type: 'ghoulShriek', monster: m.id, x: m.x, z: m.z }); }
     if (m.blindT > 0 || m.stunT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < GH.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = GH.hitCooldown;
+    if (strike(state, w, m, near, nd, GH.hitRange, GH, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'ghoulBite', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, GH.hit, 'ghoul', events);
-      return;
-    }
+      hurt(state, w, hit, GH.hit, 'ghoul', events);
+    })) return;
+    if (m.pantT > 0) { m.pantT -= dt; m.state = 'pant'; if (m.pantT <= 0) m.breath = GH.breath; return; }
     var tr = trackBySight(state, w, m, GH.sight, dt, events);
+    if (tr && tr.what !== 'search') {
+      m.breath = (m.breath === undefined ? GH.breath : m.breath) - dt;
+      if (m.breath <= 0) { m.pantT = GH.pant; events.push({ type: 'ghoulPant', monster: m.id, x: m.x, z: m.z }); return; }
+    } else m.breath = Math.min(GH.breath, (m.breath === undefined ? GH.breath : m.breath) + dt);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
       if (tr.what === 'search') return;
@@ -4639,13 +4740,13 @@ dl.credits dd { margin: 0; }
   function stepGiant(state, w, m, dt, events) {
     var G = MON.giant;
     m.moving = false;
-    if (m.cd <= 0) goblins(state).forEach(function (p) {
-      if (m.cd > 0 || p.inside || p.onDeck || Math.abs(p.y - m.y) > 3 || Math.hypot(p.x - m.x, p.z - m.z) > G.grabRange) return;
-      m.cd = 3;
-      events.push({ type: 'giantGrab', monster: m.id, player: p.id, x: m.x, z: m.z });
-      hurt(state, w, p, p.hp, 'giant', events);
-    });
     if (m.blindT > 0) return;
+    var near = nearestGoblin(state, m.x, m.z, function (p) { return !p.inside && !p.onDeck; });
+    if (strike(state, w, m, near, near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity, G.grabRange, G, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'giantGrab', monster: m.id, player: hit.id, x: m.x, z: m.z });
+      hurt(state, w, hit, hit.hp, 'giant', events);
+    })) return;
     var tr = trackBySight(state, w, m, G.sight, dt, events), tx, tz, speed = G.speed;
     if (tr && tr.what === 'search') { m.state = 'search'; m.dir += dt * 0.7; return; }
     if (tr) { m.state = 'hunt'; tx = tr.x; tz = tr.z; speed = G.huntSpeed; }
@@ -4669,12 +4770,11 @@ dl.credits dd { margin: 0; }
     if (m.wailT <= 0) { m.wailT = ON.wailEvery[0] + m.rng() * (ON.wailEvery[1] - ON.wailEvery[0]); events.push({ type: 'onryoWail', monster: m.id, x: m.x, z: m.z }); }
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < ON.touchRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = ON.touchCooldown;
+    if (strike(state, w, m, near, nd, ON.touchRange, ON, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'onryoTouch', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, ON.touch, 'onryo', events);
-      return;
-    }
+      hurt(state, w, hit, ON.touch, 'onryo', events);
+    })) return;
     var tr = trackBySight(state, w, m, ON.sight, dt, events);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
@@ -4708,13 +4808,14 @@ dl.credits dd { margin: 0; }
       if (c < 0 || w.kind[c] !== OUTSIDE) return; // it hears what's out in the open
       if (Math.hypot(e.x - m.x, e.z - m.z) <= e.radius * G.hearing) { m.heard = { x: e.x, z: e.z }; m.state = 'hunt'; m.searchT = 0; }
     });
-    goblins(state).forEach(function (p) {
-      if (p.inside || p.onDeck || m.cd > 0 || Math.hypot(p.x - m.x, p.z - m.z) > G.hitRange) return;
-      m.cd = G.hitCooldown;
-      events.push({ type: 'gashaHit', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, p, G.hit, 'gashadokuro', events);
-    });
     if (m.blindT > 0) return;
+    // It hunts by sound: crouch dead still and it'll step right over you.
+    var near = nearestGoblin(state, m.x, m.z, function (p) { return !p.inside && !p.onDeck && !frozenStill(p); });
+    if (strike(state, w, m, near, near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity, G.hitRange, G, dt, events, function (hit) {
+      if (!hit) return;
+      events.push({ type: 'gashaHit', monster: m.id, x: m.x, z: m.z });
+      hurt(state, w, hit, G.hit, 'gashadokuro', events);
+    })) return;
     var tx, tz, speed = G.speed;
     if (m.state === 'hunt' && m.heard) {
       tx = m.heard.x; tz = m.heard.z; speed = G.huntSpeed;
@@ -4830,12 +4931,11 @@ dl.credits dd { margin: 0; }
     m.moving = false;
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < MY.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = MY.hitCooldown;
+    if (strike(state, w, m, near, nd, MY.hitRange, MY, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'myconidHit', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, MY.hit, 'myconid', events);
-      return;
-    }
+      hurt(state, w, hit, MY.hit, 'myconid', events);
+    })) return;
     var tr = trackBySight(state, w, m, MY.sight, dt, events);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
@@ -4905,12 +5005,11 @@ dl.credits dd { margin: 0; }
     if (m.bellT <= 0) { m.bellT = CP.bellEvery[0] + m.rng() * (CP.bellEvery[1] - CP.bellEvery[0]); events.push({ type: 'captainBell', monster: m.id, x: m.x, z: m.z }); }
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < CP.hitRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0) {
-      m.cd = CP.hitCooldown;
+    if (strike(state, w, m, near, nd, CP.hitRange, CP, dt, events, function (hit) {
+      if (!hit) return;
       events.push({ type: 'captainHit', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, CP.hit, 'captain', events);
-      return;
-    }
+      hurt(state, w, hit, CP.hit, 'captain', events);
+    })) return;
     var tr = trackBySight(state, w, m, CP.sight, dt, events);
     if (tr) {
       m.state = tr.what === 'goblin' ? 'hunt' : 'search';
@@ -4948,17 +5047,17 @@ dl.credits dd { margin: 0; }
     m.moving = false;
     if (m.blindT > 0) return;
     var near = nearestGoblin(state, m.x, m.z), nd = near ? Math.hypot(near.x - m.x, near.z - m.z) : Infinity;
-    if (near && nd < BA.strikeRange && Math.abs(near.y - m.y) < 1.5 && m.cd <= 0 && !(m.fleeT > 0)) {
-      m.cd = BA.hitCooldown; m.fleeT = BA.fleeSeconds;
-      m.dir = Math.atan2(near.x - m.x, near.z - m.z);
-      events.push({ type: 'bardStrike', monster: m.id, x: m.x, z: m.z });
-      hurt(state, w, near, BA.hit, 'bard', events);
+    if (!(m.fleeT > 0) && strike(state, w, m, near, nd, BA.strikeRange, BA, dt, events, function (hit) {
+      m.fleeT = BA.fleeSeconds;
+      if (hit) {
+        events.push({ type: 'bardStrike', monster: m.id, x: m.x, z: m.z });
+        hurt(state, w, hit, BA.hit, 'bard', events);
+      }
       // somewhere else to lurk, away from the goblin it hit
-      var away = w.rooms.filter(function (rm) { return Math.hypot((rm.cx + 0.5) * w.cs - near.x, (rm.cy + 0.5) * w.cs - near.z) > 14; });
+      var away = w.rooms.filter(function (rm) { return Math.hypot((rm.cx + 0.5) * w.cs - m.x, (rm.cy + 0.5) * w.cs - m.z) > 14; });
       var to = away.length ? away[Math.floor(m.rng() * away.length)] : w.rooms[0];
       setGoal(w, m, (to.cx + 0.5) * w.cs, (to.cy + 0.5) * w.cs, BA.height, 'inside');
-      return;
-    }
+    })) return;
     if (m.fleeT > 0) { m.fleeT -= dt; m.state = 'flee'; walkToGoal(w, m, BA.speed, dt); return; }
     // the performance: a note on the lute, then a borrowed voice
     m.speakT -= dt;
@@ -5003,9 +5102,9 @@ dl.credits dd { margin: 0; }
       var p = state.players[m.holding];
       if (!p || p.dead || p.heldBy !== m.id) m.holding = null;
       else {
-        m.holdT -= dt; m.squeezeT -= dt;
+        m.holdT -= dt * (p.kicking ? HA.kick : 1); m.squeezeT -= dt;
         if (m.squeezeT <= 0) { m.squeezeT = 0.5; hurt(state, w, p, HA.squeeze * 0.5, 'hands', events); }
-        if (m.holdT <= 0 || p.dead) { p.heldBy = null; m.holding = null; m.cd = HA.cooldown; events.push({ type: 'handsLetGo', monster: m.id, player: p.id, x: m.x, z: m.z }); }
+        if (m.holdT <= 0 || p.dead) { p.heldBy = null; p.gripT = HA.grace; m.holding = null; m.cd = HA.cooldown; events.push({ type: 'handsLetGo', monster: m.id, player: p.id, x: m.x, z: m.z }); }
         return;
       }
     }
@@ -5013,7 +5112,7 @@ dl.credits dd { margin: 0; }
     if (m.sunk || m.blindT > 0) return;
     var best = null, bd = HA.senseRange; // the nearest goblin wading close by
     goblins(state).forEach(function (p2) {
-      if (p2.onDeck || p2.y > w.tide - 0.15 || (p2.heldBy !== null && p2.heldBy !== undefined)) return;
+      if (p2.onDeck || p2.gripT > 0 || p2.y > w.tide - 0.15 || (p2.heldBy !== null && p2.heldBy !== undefined)) return;
       var d = Math.hypot(p2.x - m.x, p2.z - m.z);
       if (d < bd && Math.abs(p2.y - m.y) < 2) { bd = d; best = p2; }
     });
@@ -5419,7 +5518,11 @@ dl.credits dd { margin: 0; }
         events.push({ type: 'crabsHit', monster: m.id, x: m.x, z: m.z });
         if (m.hp <= 0) { m.dead = true; events.push({ type: 'crabsDead', monster: m.id, x: m.x, z: m.z }); }
       } else if (m.type === 'bats') return;
-      else events.push({ type: 'clang', monster: m.id, x: m.x, z: m.z });
+      else if (m.type === 'ghoul') { // flesh and bone, unlike the rest: a good whack knocks it back off its feet for a moment
+        if (m.stunT > 0) return; // no keeping it down
+        m.windT = 0; m.recoverT = MON.ghoul.clubStun; m.stunT = MON.ghoul.clubStun;
+        events.push({ type: 'ghoulHit', monster: m.id, x: m.x, z: m.z });
+      } else events.push({ type: 'clang', monster: m.id, x: m.x, z: m.z });
     });
   }
   function flashMonsters(state, w, x, z, seconds, events) {
@@ -5633,9 +5736,9 @@ dl.credits dd { margin: 0; }
   var SKIP_STATE = { rng: 1, lateNoises: 1, seedBase: 1, t: 1, spawnT: 1 }, SKIP_MON = { rng: 1, flow: 1, goalCell: 1, doorKey: 1,
     shootCd: 1, stabCd: 1, restT: 1, shriekT: 1, wailT: 1, groanT: 1, bellT: 1, puffT: 1, squelchT: 1, grindT: 1, speakT: 1, cd: 1, hitCd: 1,
     searchT: 1, shunT: 1, closeT: 1, nipT: 1, lifeT: 1, blindT: 1, curseBlockT: 1 };
-  var POS_KEYS = ['x', 'y', 'z', 'dir'], VEL_KEYS = ['vx', 'vy', 'vz'], MON_UP = ['pauseT', 'stunT', 'scatterT'];
+  var POS_KEYS = ['x', 'y', 'z', 'dir'], VEL_KEYS = ['vx', 'vy', 'vz'], MON_UP = ['pauseT', 'stunT', 'scatterT', 'windT', 'recoverT', 'thawT', 'breath', 'pantT', 'noseT', 'noticeT'];
   function roundTo(o, keys, k) { keys.forEach(function (f) { if (typeof o[f] === 'number') o[f] = Math.round(o[f] * k) / k; }); }
-  var PLAYER_PRIVATE = ['staminaDelay', 'stride', 'grumbleT', 'voiceT', 'phantomT', 'drownHurt', 'sandHurt', 'digestHurt'];
+  var PLAYER_PRIVATE = ['staminaDelay', 'stride', 'grumbleT', 'voiceT', 'phantomT', 'drownHurt', 'sandHurt', 'digestHurt', 'mercyT', 'gripT', 'kicking'];
   function packBits(a) { var out = '', run = 0, cur = 0; for (var i = 0; i < a.length; i++) { if (a[i] === cur) run++; else { out += run + ','; cur = a[i]; run = 1; } } return out + run; }
   function unpackBits(str, a) { var runs = str.split(','), i = 0, v = 0; runs.forEach(function (r) { var n = +r; for (var k = 0; k < n && i < a.length; k++) a[i++] = v; v = v ? 0 : 1; }); }
   function snapshot(state, w) {
@@ -10012,6 +10115,21 @@ dl.credits dd { margin: 0; }
       toneAt(o, t, 300, 520, 0.45, 0.25, 'sawtooth'); noiseAt(o, t, 0.4, 'bandpass', 900, 1, 0.25);
       if (mine) { thump(t, 62, 0.22, 0.8); thump(t + 0.28, 58, 0.26, 0.7); }
     }
+    // It's drawing back to strike: a sharp breath in that climbs and stops dead on the blow. Big things rumble; clay
+    // cracks. The goblin it's after hears it plainly, wherever it's looking.
+    function windup(x, z, secs, kind, mine) {
+      if (!ctx) return;
+      var t = ctx.currentTime, big = kind === 'giant' || kind === 'gashadokuro', o = at(x, z, big ? 45 : 24), i;
+      if (kind === 'soldier') { for (i = 0; i < 4; i++) { noiseAt(o, t + i * secs / 5, 0.05, 'bandpass', 1300 + i * 250, 3, 0.7); toneAt(o, t + i * secs / 5, 240, 120, 0.05, 0.3, 'square'); } }
+      else {
+        toneAt(o, t, big ? 55 : 130, big ? 120 : 380, secs, 0.4, 'sawtooth');
+        noiseAt(o, t, secs, 'bandpass', big ? 350 : 1100, 1.2, 0.45);
+      }
+      if (mine) thump(t, 70, 0.14, 0.7);
+    }
+    function swish(x, z) { if (!ctx) return; noiseAt(at(x, z, 18), ctx.currentTime, 0.16, 'bandpass', 900, 1, 0.5); }
+    // The Ghoul, out of breath: ragged panting.
+    function pant(x, z) { if (!ctx) return; var t = ctx.currentTime, o = at(x, z, 24); for (var i = 0; i < 6; i++) noiseAt(o, t + i * 0.45, 0.26, 'bandpass', i % 2 ? 700 : 1100, 1.4, 0.4); }
     // It gave up on you: a breath let out.
     function huff(x, z) { if (!ctx) return; var t = ctx.currentTime, o = at(x, z, 25); noiseAt(o, t, 0.7, 'lowpass', 700, 0.7, 0.3); toneAt(o, t, 140, 80, 0.6, 0.12, 'sawtooth'); }
     // The Bard's lute: a few plucked notes, falling away.
@@ -10269,7 +10387,7 @@ dl.credits dd { margin: 0; }
       setVolume: setVolume, suspend: suspend, shutdown: shutdown, context: function () { return ctx; }, voiceBus: function () { return master; }, pickup: pickup, thud: thud, creak: creak, stow: stow, nope: nope,
       bell: bell, whoosh: whoosh, touchdown: touchdown, grunt: grunt, belch: belch, coins: coins, crackle: crackle,
       gong: gong, fall: fall, grind: grind, grumble: grumble, bite: bite, claws: claws, snarl: snarl, chime: chime, swing: swing, flash: flashBang, glug: glug,
-      listen: listen, breath: breath, snap: snap, charge: charge, clack: clack, skitter: skitter, flutter: flutter, alarm: alarm, closing: closing, huff: huff, hiss: hiss, creakBow: creakBow, sniff: sniff, whizz: whizz, thunk: thunkAt,
+      listen: listen, breath: breath, snap: snap, charge: charge, clack: clack, skitter: skitter, flutter: flutter, alarm: alarm, closing: closing, windup: windup, swish: swish, pant: pant, huff: huff, hiss: hiss, creakBow: creakBow, sniff: sniff, whizz: whizz, thunk: thunkAt,
       monsterStep: monsterStep, lute: lute, stomp: stomp, screech: screech, scrape: scrape, hoof: hoof, clank: clank, snort: snort, horn: horn, clang: clang,
       enableMic: enableMic, micLevel: micLevel, disableMic: disableMic,
       rustle: rustle, groan: groan, wail: wail, click: click, growl: growl, sandPour: sandPour, plateClick: plateClick,
@@ -10570,7 +10688,7 @@ dl.credits dd { margin: 0; }
     var lidTarget, hop = 0;
     if (m.dead) { lidTarget = -1.9; cv.group.rotation.z += (1.3 - cv.group.rotation.z) * Math.min(1, dt * 4); }
     else if (m.state === 'awake') {
-      lidTarget = m.stunT > 0 ? -0.5 + Math.sin(t * 20) * 0.05 : -0.25 - Math.abs(Math.sin(t * 9)) * 0.75;
+      lidTarget = m.windT > 0 ? -1.7 : m.stunT > 0 ? -0.5 + Math.sin(t * 20) * 0.05 : -0.25 - Math.abs(Math.sin(t * 9)) * 0.75;
       if (m.moving) hop = Math.abs(Math.sin(t * 8)) * 0.18;
       cv.group.rotation.y = m.dir;
     } else lidTarget = -0.03 - (Math.sin(t * 1.1) + 1) * 0.025; // breathing
@@ -10674,6 +10792,27 @@ dl.credits dd { margin: 0; }
   }
 
   var monsterViews = {};
+  // The same tell on everything that hits hard: it rears back with its arms up (m.windT), then throws itself
+  // forward as the blow comes down. Laid over whatever pose its own animation just set.
+  function poseBlow(v, m, dt) {
+    var up = m.windT > 0;
+    v.rear = (v.rear || 0) + ((up ? 1 : 0) - (v.rear || 0)) * Math.min(1, dt * (up ? 12 : 22));
+    if (v.wasUp && !up) v.fall = 1; // here it comes
+    v.wasUp = up; v.fall = Math.max(0, (v.fall || 0) - dt * 2.5);
+    if (v.type === 'soldier') { // caught in the act, it stays leaning over you
+      v.group.rotation.order = 'YXZ';
+      v.group.rotation.x += ((m.lean ? 0.2 : 0) - v.group.rotation.x) * Math.min(1, dt * 20);
+      return;
+    }
+    if (!v.body || v.type === 'knight') return;
+    v.body.rotation.x = -0.22 * v.rear + 0.4 * v.fall * (1 - v.rear);
+    if (v.type === 'ghoul') { // up on its haunches, claws out, then the spring
+      v.body.rotation.x = -0.5 * v.rear + 0.35 * v.fall * (1 - v.rear);
+      v.limbs[0].rotation.x += (-1.7 - v.limbs[0].rotation.x) * v.rear; v.limbs[1].rotation.x += (-1.7 - v.limbs[1].rotation.x) * v.rear;
+      return;
+    }
+    (v.arms || (v.arm && m.state !== 'draw' ? [v.arm] : [])).forEach(function (a) { if (v.rear > 0.02) a.rotation.x += ((v.armUp || -2.6) - a.rotation.x) * v.rear; });
+  }
   function syncMonsters(st, dt) {
     var t = performance.now() / 1000;
     st.monsters.forEach(function (m) {
@@ -10743,6 +10882,7 @@ dl.credits dd { margin: 0; }
         animateKnight(v, m, t, dt);
         if (m.speed > 0.4) { v.stepT -= dt; if (v.stepT <= 0) { v.stepT = Math.max(0.12, 0.9 / m.speed); Sound.hoof(m.x, m.z, Math.min(1, m.speed / 6)); if (Math.random() < 0.25) Sound.clank(m.x, m.z); } }
       }
+      poseBlow(v, m, dt);
     });
     stepArrows(dt);
     syncPharaoh(st, dt);
@@ -10776,7 +10916,7 @@ dl.credits dd { margin: 0; }
       for (var st = 0; st < 3; st++) mpart(head, new THREE.CylinderGeometry(0.205, 0.21 + st * 0.02, 0.04, 8, 1, true), BLUE, 0, 0.1 - st * 0.08, -0.02);
       mpart(body, new THREE.TorusGeometry(0.2, 0.05, 4, 10), GOLD, 0, 1.58 * s, 0.02, Math.PI / 2);
     }
-    return { group: g, body: body, legs: legs, arms: arms, head: head, phase: 0, rise: royal ? 0 : 1 };
+    return { group: g, body: body, legs: legs, arms: arms, head: head, phase: 0, rise: royal ? 0 : 1, armUp: -1.15 };
   }
   function animateMummy(v, m, t, dt) {
     if (m.type === 'pharaoh') {
@@ -11208,7 +11348,7 @@ dl.credits dd { margin: 0; }
     v.limbs[0].rotation.x = sw; v.limbs[3].rotation.x = sw; v.limbs[1].rotation.x = -sw; v.limbs[2].rotation.x = -sw; // a gallop
     v.body.position.y = m.moving ? Math.abs(Math.cos(v.phase)) * 0.06 : 0;
     v.head.rotation.y = m.state === 'search' ? Math.sin(t * 3) * 0.6 : 0;
-    v.head.rotation.x = m.state === 'hunt' ? -0.3 : Math.sin(t * 0.7) * 0.1;
+    v.head.rotation.x = m.state === 'hunt' ? -0.3 : m.state === 'pant' ? 0.5 + Math.sin(t * 14) * 0.12 : Math.sin(t * 0.7) * 0.1; // head hung low, getting its breath back
   }
   // The Giant: five metres of hill giant, stooped under its own weight. A hide kilt with a fur trim, a
   // belt hung with skulls, arms like tree trunks, a tiny head with a heavy brow, tusks and a straggling
@@ -12451,6 +12591,15 @@ dl.credits dd { margin: 0; }
         continue;
       }
       if (e.type === 'alert') { Sound.alarm(e.x, e.z); continue; }
+      if (e.type === 'windup') { // it's about to hit: the sound is the cue to move
+        Sound.windup(e.x, e.z, e.seconds, e.kind, e.player === link.playerId);
+        if (e.player === link.playerId && !saidOnce.windup) { saidOnce.windup = true; say('windup', true); }
+        continue;
+      }
+      if (e.type === 'swingMiss') { Sound.swish(e.x, e.z); continue; }
+      if (e.type === 'ghoulPant') { Sound.pant(e.x, e.z); if (!saidOnce.ghoulPant && heardFrom(e.x, e.z) < 16) { saidOnce.ghoulPant = true; say('ghoulPant'); } continue; }
+      if (e.type === 'ghoulHit') { Sound.thunk(e.x, e.z); Sound.screech(e.x, e.z); continue; }
+      if (e.type === 'lanternStir') { Sound.rustle(e.x, e.z); continue; }
       if (e.type === 'closing') { Sound.closing(e.x, e.z, e.player === link.playerId); continue; }
       if (e.type === 'nibble' || e.type === 'chew') { Sound.skitter(e.x, e.z); continue; }
       if (e.type === 'swirl' || e.type === 'batsPass') { var bm2 = link.state.monsters[e.monster]; if (bm2) Sound.flutter(bm2.x, bm2.z); continue; }
